@@ -1,0 +1,10 @@
+[Desktop Entry]
+Encoding=UTF-8
+Name=Display Control
+Icon=/usr/local/dcontrol/icons/monitor.svg
+Comment=Set screen tint and brightness
+Exec=/usr/local/dcontrol/dcontrol
+Terminal=false
+Type=Application
+Categories=X-Desktop
+GenericName=Display manager

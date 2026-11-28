@@ -1,0 +1,10 @@
+[Desktop Entry]
+Encoding=UTF-8
+Name=JWMdesk
+Icon=/usr/local/jwmdesk/icons/jwmdesk64.png
+Comment=Manage JWM desktop
+Exec=jwmdesk
+Terminal=false
+Type=Application
+Categories=X-Desktop
+GenericName=Desktop manager

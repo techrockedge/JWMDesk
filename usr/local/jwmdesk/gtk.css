@@ -1,0 +1,29 @@
+
+button,
+button.flat {
+	padding: .15em;
+}
+
+button:not(.flat),
+.button {
+	padding: .15em;
+}
+
+button.color * {
+	margin: 0 .15em;
+}
+
+selection,
+*:selected,
+.view:selected {
+    background: @theme_selected_bg_color;
+    color: @theme_fg_color;
+}
+
+scrollbar,
+scrollbar {
+    -GtkScrollbar-has-backward-stepper: 1;
+    -GtkScrollbar-has-forward-stepper: 1;
+    -GtkRange-slider-width: 13;
+    -GtkRange-stepper-size: 13;
+}

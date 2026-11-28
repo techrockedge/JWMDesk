@@ -1,0 +1,91 @@
+<?xml version="1.0"?>
+
+<!-- Created by JWM Theme Manager -->
+<!-- Format requires JWM >= 2.3.6 -->
+
+<JWM>
+
+<WindowStyle>
+	<Font>Sans-10</Font>
+	<Width>5</Width>
+	<Height>30</Height>
+	<Corner>0</Corner>
+	<Active>
+		<Foreground>huruf_terang</Foreground>
+		<Background>warna_terang</Background>
+		<Outline>#444</Outline>
+	</Active>
+	<Foreground>huruf_biasa</Foreground>
+	<Background>warna_biasa</Background>
+	<Outline>#999</Outline>
+</WindowStyle>
+
+<TrayStyle>
+	<Font>Sans-10</Font>
+	<Opacity>kegelapan</Opacity>
+	<Foreground>huruf_gelap</Foreground>
+	<Background>warna_gelap</Background>
+	<Outline>warna_gelap</Outline>
+	<Active>
+		<Foreground>huruf_terang</Foreground>
+		<Background>warnaterang</Background>
+	</Active>
+</TrayStyle>
+
+<TrayButtonStyle>
+	<Font>Sans-10</Font>
+	<Foreground>huruf_gelap</Foreground>
+	<Background>warna_gelap</Background>
+	<Outline>warna_gelap</Outline>
+	<Active>
+		<Foreground>huruf_terang</Foreground>
+		<Background>warnaterang</Background>
+	</Active>
+</TrayButtonStyle>
+
+<TaskListStyle>
+	<Font>Sans-10</Font>
+	<Foreground>huruf_gelap</Foreground>
+	<Background>warna_gelap</Background>
+	<Outline>warna_gelap</Outline>
+	<Active>
+		<Foreground>huruf_terang</Foreground>
+		<Background>warnaterang</Background>
+	</Active>
+</TaskListStyle>
+
+<PagerStyle>
+	<Outline>#5A5A5A</Outline>
+	<Foreground>#8D8D8D</Foreground>
+	<Background>#3C3C2E</Background>
+	<Active>
+		<Foreground>#8899AA</Foreground>
+		<Background>#636450</Background>
+	</Active>
+</PagerStyle>
+
+<PopupStyle delay="500">
+	<Font>Sans-10</Font>
+	<Outline>#636363</Outline>
+	<Foreground>white</Foreground>
+	<Background>#636363</Background>
+</PopupStyle>
+
+<MenuStyle>
+	<Font>Sans-10</Font>
+	<Foreground>huruf_biasa</Foreground>
+	<Background>warna_biasa</Background>
+	<Outline>warna_biasa</Outline>
+	<Active>
+		<Foreground>huruf_terang</Foreground>
+		<Background>warna_x_terang</Background>
+	</Active>
+</MenuStyle>
+
+<ClockStyle>
+	<Font>Sans-10</Font>
+	<Foreground>huruf_gelap</Foreground>
+	<Background>warna_gelap</Background>
+</ClockStyle>
+
+</JWM>

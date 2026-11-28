@@ -1,0 +1,108 @@
+#!/bin/bash
+# JWMdesk 3.5.5
+# GTK Stock Icons (radky)
+# GTK2/GTK3 compatible
+
+export TEXTDOMAIN=Pup-SysInfo
+export OUTPUT_CHARSET=UTF-8
+
+[ "`which gtkdialog4 2>/dev/null`" ] && GTKDIALOG=gtkdialog4 || GTKDIALOG=gtkdialog
+
+# set gui position 
+gui_width=600
+read ROOTDIMS MX MY << EOF
+`xwininfo -root | grep ' \-geometry ' | cut -f 1 -d '+' | tr 'x' ' '`
+EOF
+GEO=+$((($MX/2)-$((($gui_width+20)/2))))+$((($MY/2)-330))
+[ ! "$GEO" ] && GEO=+50+50
+export GEO
+
+# define stock icons
+for icon in about add apply bold cancel caps-lock-warning cdrom clear close color-picker connect disconnect convert copy cut 
+do
+  echo -e "<menuitem stock=\"gtk-$icon\" label=\"gtk-$icon\" tooltip-text=\" gtk-$icon \"></menuitem>" >> /tmp/stockicons1
+done
+
+for icon in delete dialog-authentication dialog-error dialog-info dialog-question dialog-warning directory dnd dnd-multiple edit execute file find find-and-replace floppy
+do
+  echo -e "<menuitem stock=\"gtk-$icon\" label=\"gtk-$icon\" tooltip-text=\" gtk-$icon \"></menuitem>" >> /tmp/stockicons2
+done
+
+for icon in fullscreen leave-fullscreen go-back go-forward go-up go-down goto-top goto-bottom goto-first goto-last harddisk help home indent index
+do
+  echo -e "<menuitem stock=\"gtk-$icon\" label=\"gtk-$icon\" tooltip-text=\" gtk-$icon \"></menuitem>" >> /tmp/stockicons3
+done
+
+for icon in info italic jump-to justify-center justify-fill justify-left justify-right media-forward media-next media-pause media-play media-previous media-record media-rewind media-stop
+do
+  echo -e "<menuitem stock=\"gtk-$icon\" label=\"gtk-$icon\" tooltip-text=\" gtk-$icon \"></menuitem>" >> /tmp/stockicons4
+done
+
+for icon in missing-image network new no ok open orientation-landscape orientation-portrait orientation-reverse-landscape orientation-reverse-portrait page-setup paste preferences print print-error
+do
+  echo -e "<menuitem stock=\"gtk-$icon\" label=\"gtk-$icon\" tooltip-text=\" gtk-$icon \"></menuitem>" >> /tmp/stockicons5
+done
+
+for icon in print-paused print-preview print-report print-warning properties quit redo refresh remove revert-to-saved save save-as select-all select-color select-font
+do
+  echo -e "<menuitem stock=\"gtk-$icon\" label=\"gtk-$icon\" tooltip-text=\" gtk-$icon \"></menuitem>" >> /tmp/stockicons6
+done
+
+for icon in sort-ascending sort-descending spell-check stop strikethrough undelete underline undo unindent yes zoom-100 zoom-fit zoom-in zoom-out
+do
+  echo -e "<menuitem stock=\"gtk-$icon\" label=\"gtk-$icon\" tooltip-text=\" gtk-$icon \"></menuitem>" >> /tmp/stockicons7
+done
+
+STOCKICONS1=$(cat /tmp/stockicons1)
+STOCKICONS2=$(cat /tmp/stockicons2)
+STOCKICONS3=$(cat /tmp/stockicons3)
+STOCKICONS4=$(cat /tmp/stockicons4)
+STOCKICONS5=$(cat /tmp/stockicons5)
+STOCKICONS6=$(cat /tmp/stockicons6)
+STOCKICONS7=$(cat /tmp/stockicons7)
+
+# main dialog
+export STOCK_ICONS='<window title="'$(gettext 'GTK Icon Viewer')'" icon-name="gtk-about" resizable="false">
+ <vbox margin="2">
+  <text use-markup="true"><label>"<b><span size='"'large'"'>'$(gettext 'GTK Stock Icons')'</span></b>"</label></text>
+  <hbox>
+   <menubar margin="4">
+    <menu stock-id="gtk-about" label="1-15 ">
+      '"$STOCKICONS1"'
+    </menu>
+    <menu stock-id="gtk-dialog-info" label="16-30 ">
+      '"$STOCKICONS2"'
+    </menu>
+    <menu stock-id="gtk-help" label="31-45 ">
+      '"$STOCKICONS3"'
+    </menu>
+    <menu stock-id="gtk-italic" label="46-60 ">
+      '"$STOCKICONS4"'
+    </menu>
+    <menu stock-id="gtk-ok" label="61-75 ">
+      '"$STOCKICONS5"'
+    </menu>
+    <menu stock-id="gtk-select-color" label="76-90 ">
+      '"$STOCKICONS6"'
+    </menu>
+    <menu stock-id="gtk-spell-check" label="91-104 ">
+      '"$STOCKICONS7"'
+    </menu>
+   </menubar>
+  </hbox>
+  <hbox margin="2" homogeneous="true">
+   <button width-request="150" use-underline="true">
+     <label>"'$(gettext '_Quit')'"</label>
+     <action type="exit">quit_now</action>
+   </button>
+  </hbox>
+ </vbox>
+</window>'
+
+$GTKDIALOG --program=STOCK_ICONS --geometry="$GEO"
+
+unset STOCK_ICONS
+
+rm -f /tmp/stockicons* 2>/dev/null
+
+exit 0

@@ -1,0 +1,9 @@
+#!/bin/sh
+
+if [ ! -s $HOME/.xlockrc ]; then
+	rm -f $HOME/.xlockrc
+	/usr/local/apps/Xlock/AppRun
+else
+	sleep 2
+	/usr/local/apps/Xlock/AppRun
+fi
