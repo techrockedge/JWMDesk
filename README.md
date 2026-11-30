@@ -91,3 +91,7 @@ install.sh               installer for KLV-Boxer-xlibre
 
 GPL3. Original JWMDesk © 2015-2022 Roger D. Grider (radky). Port additions
 follow the same license.
+<<<<<<< HEAD
+=======
+
+>>>>>>> 981a22a882e78a2fa3cebf7dfd8a677e7f55f942
