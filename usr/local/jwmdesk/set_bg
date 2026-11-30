@@ -1,23 +1,47 @@
 #!/bin/sh
+# Set the desktop background.
+#   Puppy/EasyOS: JWM background or ROX-Filer pinboard
+#   KLV-Boxer-xlibre: ROX-Filer2 (desktop.conf) or plain JWM
+#
+# Usage: set_bg /path/to/image
+
+IMAGE="$1"
+ROX_DESKTOP_CONF="$HOME/.config/rox.sourceforge.net/ROX-Filer/desktop.conf"
+
+# KLV / Void detection
+KLV="false"
+if [ -r /etc/os-release ]; then
+	. /etc/os-release 2>/dev/null
+	case "${ID:-} ${ID_LIKE:-}" in *void*) KLV="true" ;; esac
+	case "${PRETTY_NAME:-}" in *KLV*|*Void*) KLV="true" ;; esac
+fi
+if [ -r /etc/DISTRO_SPECS ]; then
+	DISTRO_COMPAT=$( . /etc/DISTRO_SPECS 2>/dev/null; echo "${DISTRO_BINARY_COMPAT:-}" )
+	case "$DISTRO_COMPAT" in void_linux|void) KLV="true" ;; esac
+fi
+[ -e /etc/void-version ] && KLV="true"
+command -v xbps-install >/dev/null 2>&1 && KLV="true"
+[ -d /usr/local/easy_version ] && KLV="false"
+
+# ROX-Filer2 keeps its desktop settings in desktop.conf, not PuppyPin
+[ -f "$ROX_DESKTOP_CONF" ] && ROX_PINBOARD="yes"
 
 if [ ! "$ROX_PINBOARD" ]; then # ROX pinboard disabled
 
     if [ -d /usr/local/easy_version ]; then # EasyOS
-        jPTN="s%<Background.*%<Background type=\"scale\">$1</Background>%"
+        jPTN="s%<Background.*%<Background type=\"scale\">$IMAGE</Background>%"
         sed -i -e "$jPTN" $HOME/.jwm/jwmrc-personal
-    else # Puppy Linux
-        ps="`busybox ps`"
+    else # Puppy Linux / KLV without ROX
+        ps="`busybox ps 2>/dev/null || ps -eo pid=,args= 2>/dev/null || ps aux`"
         echo "$ps" | grep -q -m1 'pcmanfm --desktop' && PCMANFM=yes
         if [ "$PCMANFM" ] ; then
-            pcmanfm --set-wallpaper=/usr/share/backgrounds/jwmdesk.svg --wallpaper-mode=stretch
-        else
-            sed -i 's/letter-spacing:0px/letter-spacing:.16em/' /usr/share/backgrounds/jwmdesk.svg # adjust letter-spacing of JWM-rendered svg backgrounds
+            pcmanfm --set-wallpaper="$IMAGE" --wallpaper-mode=stretch
         fi
         cat << EOF > $HOME/.jwm/jwmrc-wallpaper
 <?xml version="1.0"?>
 <JWM>
 <Desktops>
-	<Background type="image">/usr/share/backgrounds/jwmdesk.svg</Background>
+	<Background type="image">$IMAGE</Background>
 </Desktops>
 </JWM>
 EOF
@@ -26,6 +50,8 @@ EOF
 else # ROX pinboard enabled
 
     # Hidden lower-layer background (JWM)
+    mkdir -p "$HOME/.jwm"
+    bg_color=${bg_color:-#111111}
     cat << EOF > $HOME/.jwm/jwmrc-wallpaper
 <?xml version="1.0"?>
 <JWM>
@@ -38,12 +64,35 @@ EOF
     # Visible upper-layer background (ROX)
     MODE=Stretch
     [ -x /usr/local/bin/roxfiler ] && ROX=roxfiler || ROX=rox
+
+    # ROX-Filer2 on KLV persists the wallpaper in desktop.conf.  Keep it in
+    # sync so the setting survives a restart even if the RPC call is ignored.
+    if [ -f "$ROX_DESKTOP_CONF" ] && [ -n "$IMAGE" ]; then
+        case "$(cat $HOME/.config/wallpaper/backgroundmode 2>/dev/null)" in
+            Centre)  ROXMODE=centre  MODE=Centre  ;;
+            Scale)   ROXMODE=scale   MODE=Scale   ;;
+            Stretch) ROXMODE=fill    MODE=Stretch ;;
+            Tile)    ROXMODE=tile    MODE=Tile    ;;
+            *)       ROXMODE=fill    MODE=Stretch ;;
+        esac
+        if grep -q '^Wallpaper=' "$ROX_DESKTOP_CONF"; then
+            sed -i "s|^Wallpaper=.*|Wallpaper=$IMAGE|" "$ROX_DESKTOP_CONF"
+        else
+            sed -i "/^\[Desktop\]/a Wallpaper=$IMAGE" "$ROX_DESKTOP_CONF"
+        fi
+        if grep -q '^WallpaperMode=' "$ROX_DESKTOP_CONF"; then
+            sed -i "s|^WallpaperMode=.*|WallpaperMode=$ROXMODE|" "$ROX_DESKTOP_CONF"
+        else
+            sed -i "/^Wallpaper=/a WallpaperMode=$ROXMODE" "$ROX_DESKTOP_CONF"
+        fi
+    fi
+
     $ROX --RPC << EOF
 <?xml version="1.0"?>
 <env:Envelope xmlns:env="http://www.w3.org/2001/12/soap-envelope">
  <env:Body xmlns="http://rox.sourceforge.net/SOAP/ROX-Filer">
   <SetBackdrop>
-   <Filename>$1</Filename>
+   <Filename>$IMAGE</Filename>
    <Style>$MODE</Style>
   </SetBackdrop>
  </env:Body>

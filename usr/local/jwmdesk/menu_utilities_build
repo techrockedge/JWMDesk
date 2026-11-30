@@ -14,6 +14,7 @@ for c in galculator mate-calc cgtkcalc xcalc ycalc; do [ "`which $c 2>/dev/null`
 [ -f /usr/local/psync/psync ] && psync_cmd=/usr/local/psync/psync
 [ ! "$psync_cmd" ] && [ "`which psync 2>/dev/null`" ] && psync_cmd=psync
 [ -f /etc/psync.servers ] && psync_cmd=/usr/local/jwmdesk/psync
+[ ! "$psync_cmd" ] && [ -f /usr/local/jwmdesk/psync ] && psync_cmd=/usr/local/jwmdesk/psync
 
 sb_delay=$(cat /usr/local/jwmdesk/preferences/sb-delay 2>/dev/null)
 [ ! "$sb_delay" ] && sb_delay=2 && echo "$sb_delay" > /usr/local/jwmdesk/preferences/sb-delay

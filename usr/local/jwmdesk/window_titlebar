@@ -33,7 +33,11 @@ fi
 
 # define gtkdialog
 [ "`which gtkdialog4 2>/dev/null`" ] && GTKDIALOG=gtkdialog4 || GTKDIALOG=gtkdialog
-[ "`which gtk2dialog 2>/dev/null`" ] && GTKDIALOG=gtk2dialog
+if [ "`which gtk2dialog 2>/dev/null`" ]; then
+ gtk2_dialog=$(cat $APPDIR/.jcc/gtk2-dialog 2>/dev/null)
+ [ ! "$gtk2_dialog" ] && gtk2_dialog="true"
+ [ "$gtk2_dialog" = "true" ] && GTKDIALOG=gtk2dialog
+fi
 
 # set title bar icon
 [ ! -f /usr/share/icons/hicolor/48x48/apps/closebutton.svg ] && \

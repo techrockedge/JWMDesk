@@ -1,0 +1,112 @@
+#!/bin/bash
+# set_hwclock_type - choose whether the hardware clock is UTC or local time.
+#
+# Usage:
+#   set_hwclock_type           graphical dialog
+#   set_hwclock_type utc       set UTC
+#   set_hwclock_type local     set local time
+#   set_hwclock_type -q --systohc   compatibility with psync's Puppy call
+#
+# On Void Linux the setting lives in /etc/adjtime.  This replaces Puppy's
+# helper of the same name.
+
+export TEXTDOMAIN=jwmdesk
+export OUTPUT_CHARSET=UTF-8
+
+ADJTIME=${ADJTIME:-/etc/adjtime}
+
+current_type() {
+    if [ -f "$ADJTIME" ]; then
+        t=$(sed -n '3p' "$ADJTIME" 2>/dev/null)
+        case "$t" in
+            LOCAL) echo LOCAL ;;
+            *)     echo UTC ;;
+        esac
+    else
+        echo UTC
+    fi
+}
+
+set_type() {
+    t="$1"
+    case "$t" in
+        local|LOCAL|localtime)
+            hwclock --systohc --localtime >/dev/null 2>&1 || true
+            t=LOCAL
+            ;;
+        utc|UTC)
+            hwclock --systohc --utc >/dev/null 2>&1 || true
+            t=UTC
+            ;;
+        *) return 1 ;;
+    esac
+    if [ -f "$ADJTIME" ]; then
+        # third line is the UTC/LOCAL marker
+        awk -v t="$t" 'NR==3 {print t; next} {print}' "$ADJTIME" > "$ADJTIME.new" 2>/dev/null &&
+            mv -f "$ADJTIME.new" "$ADJTIME"
+    else
+        printf '0.0 0 0.0\n0\n%s\n' "$t" > "$ADJTIME"
+    fi
+    echo "Hardware clock set to $t"
+}
+
+# psync calls: set_hwclock_type -q --systohc
+if [ "$1" = "-q" ] || [ "$1" = "--systohc" ]; then
+    hwclock --systohc >/dev/null 2>&1 || true
+    exit 0
+fi
+
+if [ -n "$1" ]; then
+    set_type "$1"
+    exit $?
+fi
+
+CUR=$(current_type)
+
+if ! command -v gtkdialog >/dev/null 2>&1; then
+    echo "Hardware clock is currently set to $CUR"
+    printf 'Set to [UTC/local]: '
+    read -r t
+    set_type "$t"
+    exit $?
+fi
+
+export HWCLOCK_DLG='
+<window title="Hardware Clock" icon-name="preferences-system-time" resizable="false">
+ <vbox space-expand="true" space-fill="true">
+  <text use-markup="true"><label>"<b><big>Hardware clock type</big></b>"</label></text>
+  <text><label>Current setting: '"$CUR"'</label></text>
+  <frame>
+   <vbox>
+    <radiobutton>
+     <label>UTC (recommended)</label>
+     <variable>HW_UTC</variable>
+     <action>if true echo UTC &gt; /tmp/jwmdesk-hwclock</action>
+    </radiobutton>
+    <radiobutton>
+     <label>Local time</label>
+     <variable>HW_LOCAL</variable>
+     <action>if true echo LOCAL &gt; /tmp/jwmdesk-hwclock</action>
+    </radiobutton>
+   </vbox>
+  </frame>
+  <hbox homogeneous="true" space-expand="false" space-fill="false">
+   <button><label>Apply</label><action>exit:apply</action></button>
+   <button><label>Cancel</label><action>exit:cancel</action></button>
+  </hbox>
+ </vbox>
+</window>'
+
+rm -f /tmp/jwmdesk-hwclock
+[ "$CUR" = "UTC" ] && echo UTC > /tmp/jwmdesk-hwclock || echo LOCAL > /tmp/jwmdesk-hwclock
+
+eval "$(gtkdialog -p HWCLOCK_DLG 2>/dev/null)"
+
+if [ "$EXIT" = "apply" ]; then
+    set_type "$(cat /tmp/jwmdesk-hwclock 2>/dev/null)"
+    if command -v gtkdialog-splash >/dev/null 2>&1; then
+        gtkdialog-splash -close never -timeout 3 -margin 8 -placement center \
+            -fontsize large -bg goldenrod -text " Hardware clock set to $(cat /tmp/jwmdesk-hwclock 2>/dev/null) "
+    fi
+fi
+rm -f /tmp/jwmdesk-hwclock

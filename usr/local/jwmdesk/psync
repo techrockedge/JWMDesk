@@ -4,6 +4,10 @@
 
 #exec &>/tmp/${0##*/}.log ; set -x ; env #debug
 
+# KLV/Void may ship gtkdialog4 only
+[ "`which gtkdialog4 2>/dev/null`" ] && GTKDIALOG=gtkdialog4 || GTKDIALOG=gtkdialog
+export GTKDIALOG
+
 set_time_from_server() {
 	#set -x
 	NTP_SERVER='pool.ntp.org' #precaution
@@ -27,7 +31,12 @@ set_time_from_server() {
 		return 1
 	fi
 	date
-	set_hwclock_type -q --systohc #system time to hw
+	# KLV/Void has no set_hwclock_type helper; hwclock does the same job
+	if command -v set_hwclock_type >/dev/null 2>&1 ; then
+		set_hwclock_type -q --systohc #system time to hw
+	else
+		hwclock --systohc
+	fi
 	if [ $? -ne 0 ] ; then
 		echo "* Could not set hardware clock..."
 	fi
@@ -43,6 +52,43 @@ if [ -z "$HOME" -o "$HOME" = '/' ] ; then
 		HOME=/root
 	fi
 fi
+
+#--------------------------------------------------------------
+# Puppy helper fallbacks (KLV-Boxer-xlibre has no /usr/lib/gtkdialog)
+#--------------------------------------------------------------
+splash_show() {
+	if [ -x /usr/lib/gtkdialog/box_splash ]; then
+		/usr/lib/gtkdialog/box_splash -close never -text "$1" &
+	else
+		gtkdialog-splash -close never -margin 8 -placement center -fontsize large -bg goldenrod -text " $1 " &
+	fi
+	SPLASH_PID=$!
+}
+error_box() {
+	if [ -x /usr/lib/gtkdialog/box_ok ]; then
+		/usr/lib/gtkdialog/box_ok "Psync" error "$1"
+	else
+		Xdialog --title "Psync" --icon error --msgbox "\n  $1  \n" 0 0
+	fi
+}
+help_box_file() {
+	if [ -x /usr/lib/gtkdialog/box_help ]; then
+		/usr/lib/gtkdialog/box_help Psync
+	else
+		Xdialog --title "Psync" --textbox /tmp/box_help 0 0
+	fi
+}
+info_header() {
+	if [ -x /usr/lib/gtkdialog/xml_info ]; then
+		/usr/lib/gtkdialog/xml_info scale clock_countdown.svg 45 "$1" "$2"
+	else
+		echo "<hbox height-request=\"70\"><text use-markup=\"true\"><label>\"$1 $2\"</label></text></hbox>"
+	fi
+}
+xml_btn() {
+	[ -x /usr/lib/gtkdialog/xml_button-icon ] && /usr/lib/gtkdialog/xml_button-icon "$@"
+	return 0
+}
 
 #==============================================================
 #                    SERVICE
@@ -83,6 +129,10 @@ PSYNC_ENABLED=false
 if [ -x ${SYSROOT}/etc/init.d/psync ] ; then
 	PSYNC_ENABLED=true
 fi
+# Void Linux / KLV uses runit
+if [ -e ${SYSROOT}/var/service/psync ] || [ -d ${SYSROOT}/etc/sv/psync ] ; then
+	PSYNC_ENABLED=true
+fi
 
 psync_status() {
 	if [ "$PSYNC_ENABLED" = "true" ] ; then
@@ -95,6 +145,24 @@ psync_status() {
 }
 
 enable_psync() {
+	# Void Linux / KLV: runit service
+	if [ -d ${SYSROOT}/etc/sv ] && [ -d ${SYSROOT}/var/service ] ; then
+		mkdir -p ${SYSROOT}/etc/sv/psync
+		cat > ${SYSROOT}/etc/sv/psync/run <<'EOS'
+#!/bin/sh
+exec 2>&1
+while true; do
+	/usr/local/jwmdesk/psync -sync
+	sleep 3600
+done
+EOS
+		chmod +x ${SYSROOT}/etc/sv/psync/run
+		ln -snf /etc/sv/psync ${SYSROOT}/var/service/psync
+		PSYNC_ENABLED=true
+		[ ! "$GUI" ] && echo "psync autostart on bootup enabled (runit)"
+		return 0
+	fi
+	# Puppy / SysV
 	if [ ! -f ${SYSROOT}/etc/init.d/psync ] ; then
 		echo '#!/bin/sh
 case $1 in start|restart|stop)
@@ -105,6 +173,12 @@ esac' > ${SYSROOT}/etc/init.d/psync
 	[ ! "$GUI" ] && echo "psync autostart on bootup enabled"
 }
 disable_psync() {
+	if [ -e ${SYSROOT}/var/service/psync ] || [ -d ${SYSROOT}/etc/sv/psync ] ; then
+		rm -f ${SYSROOT}/var/service/psync
+		PSYNC_ENABLED=false
+		[ ! "$GUI" ] && echo "psync autostart on bootup disabled (runit)"
+		return 0
+	fi
 	chmod -x ${SYSROOT}/etc/init.d/psync
 	#rm -f ${SYSROOT}/etc/init.d/psync
 	[ ! "$GUI" ] && echo "psync autostart on bootup disabled"
@@ -223,12 +297,12 @@ function synchronise_clock() {
 	if [ -s "$HOME/.config/psync_server" ] ; then
 		read NTP_SERVER < $HOME/.config/psync_server
 	fi
-	/usr/lib/gtkdialog/box_splash -close never -text "Synchronizing to $NTP_SERVER..." &
-	X1PID=$!
+	splash_show "Synchronizing to $NTP_SERVER..."
+	X1PID=$SPLASH_PID
 	set_time_from_server
 	if [ $? -ne 0 ] ; then
-		kill $X1PID
-		/usr/lib/gtkdialog/box_ok "Psync" error "$(gettext 'Error synchronizing to NTP server')"
+		kill $X1PID 2>/dev/null
+		error_box "$(gettext 'Error synchronizing to NTP server')"
 		exit 1
 	fi
 	kill $X1PID
@@ -242,7 +316,7 @@ function synchronise_clock() {
 	fi
 	#=
 	cd $HOME
-	export timeis='<window title="Synchronised System Time" image-name="/usr/share/pixmaps/puppy/clock_countdown.svg">
+	export timeis='<window title="Synchronised System Time" image-name="/usr/local/jwmdesk/jwm_menu_icons/clock_countdown.svg">
     <vbox>
       <frame Updated Time>
         <text use-markup="true"><label>"<b>'${NEWCURRENT_TIME}'</b>"</label></text>
@@ -255,7 +329,7 @@ function synchronise_clock() {
         <hbox>
           <button space-expand="true" space-fill="true">
             <label>'$(gettext "Exit")'</label>
-            '"`/usr/lib/gtkdialog/xml_button-icon quit`"'
+            '"$(xml_btn quit)"'
             <action>EXIT:quit</action>
           </button>
           <button space-expand="true" space-fill="true">
@@ -268,7 +342,7 @@ function synchronise_clock() {
 </window>'
 
     #execute gtkdialog
-    eval "$(gtkdialog -c -p timeis)"
+    eval "$($GTKDIALOG -c -p timeis)"
     [ "$EXIT" != "0" ] && return 10
 }
 export -f synchronise_clock
@@ -313,7 +387,7 @@ And more importantly, if the time is wrong.. try not using a GMT* timezone, but 
 <b>Server</b>
 In most cases it's best to use pool.ntp.org to find an NTP server (or 0.pool.ntp.org, 1.pool.ntp.org, etc if you need multiple server names). The system will try finding the closest available servers for you.
 " > /tmp/box_help
-    /usr/lib/gtkdialog/box_help Psync
+    help_box_file
 }
 export -f help_box
 
@@ -350,10 +424,10 @@ cd $HOME
 MSG_1="<b><span size='"'large'"'>$(gettext "Psync Time Server Synchroniser")</span></b>"
 MSG_2="<b>$(gettext "Synchronise clock with time server")</b>"
 WELCOME_MSG="<hbox height-request="'"70"'">
-    $(/usr/lib/gtkdialog/xml_info scale clock_countdown.svg 45 "$MSG_1" "$MSG_2")
+    $(info_header "$MSG_1" "$MSG_2")
     </hbox>"
 export Psync='
-<window title="Psync" image-name="/usr/share/pixmaps/puppy/clock_countdown.svg" resizable="false">
+<window title="Psync" image-name="/usr/local/jwmdesk/jwm_menu_icons/clock_countdown.svg" resizable="false">
  <vbox>
    '${WELCOME_MSG}'
 
@@ -389,22 +463,22 @@ export Psync='
 
    <hbox space-expand="true" space-fill="true">
       <button>
-        '"`/usr/lib/gtkdialog/xml_button-icon help`"'
+        '"$(xml_btn help)"'
         <action>help_box &</action>
       </button>
 
       <button>
          <label>'$(gettext "Timezone...")'</label>
-         '"`/usr/lib/gtkdialog/xml_button-icon country_timezone.svg icon`"'
+         '"$(xml_btn country_timezone.svg icon)"'
          <action>exit:set_timezone</action>
       </button>
       <button>
          <label>'$(gettext "Synchronise")'</label>
-         '"`/usr/lib/gtkdialog/xml_button-icon clock_countdown.svg`"'
+         '"$(xml_btn clock_countdown.svg)"'
          <action>exit:sync</action>
       </button>
       <button>
-         '"`/usr/lib/gtkdialog/xml_button-icon quit`"'
+         '"$(xml_btn quit)"'
          <action>EXIT:quit</action>
       </button>
    </hbox>
@@ -412,7 +486,7 @@ export Psync='
 </window>'
 
 #execute gtkdialog
-eval "$(gtkdialog -c -p Psync --styles=/tmp/jwmdesk/gtkrc_xml_info.css)"
+eval "$($GTKDIALOG -c -p Psync --styles=/tmp/jwmdesk/gtkrc_xml_info.css)"
 
 if [ "$EXIT" = "set_timezone" ] ; then
 	timezone-set

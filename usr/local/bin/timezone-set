@@ -1,0 +1,99 @@
+#!/bin/bash
+# timezone-set - choose the system timezone on Void Linux / KLV-Boxer-xlibre.
+#
+# Usage:
+#   timezone-set                 graphical chooser
+#   timezone-set Europe/London   set directly
+#   timezone-set cli             text chooser (used by psync)
+#
+# This is a small replacement for Puppy's timezone-set helper.
+
+export TEXTDOMAIN=jwmdesk
+export OUTPUT_CHARSET=UTF-8
+
+ZONEINFO=${ZONEINFO:-/usr/share/zoneinfo}
+TARGET=${TARGET:-/etc/localtime}
+LIST=${LIST:-/tmp/jwmdesk-zones}
+
+zone_list() {
+    find "$ZONEINFO" -type f 2>/dev/null | while IFS= read -r f; do
+        # real tz files start with the TZif magic; skip posix/right duplicates
+        [ "$(head -c 4 "$f" 2>/dev/null)" = "TZif" ] || continue
+        z=${f#$ZONEINFO/}
+        case "$z" in
+            posix/*|right/*|SystemV/*) continue ;;
+        esac
+        printf '%s\n' "$z"
+    done | sort
+}
+
+apply_zone() {
+    z="$1"
+    [ -n "$z" ] || return 1
+    [ -f "$ZONEINFO/$z" ] || { echo "Unknown timezone: $z" >&2; return 1; }
+    ln -snf "$ZONEINFO/$z" "$TARGET" || return 1
+    [ "$TARGET" = "/etc/localtime" ] && printf '%s\n' "$z" > /etc/timezone 2>/dev/null
+    echo "Timezone set to $z"
+    return 0
+}
+
+case "$1" in
+    cli)
+        echo "Current timezone: $(readlink "$TARGET" 2>/dev/null | sed "s|$ZONEINFO/||")"
+        echo
+        echo "Enter a timezone (for example Europe/London), or press Enter to cancel:"
+        printf '> '
+        read -r z
+        [ -n "$z" ] && apply_zone "$z"
+        exit $?
+        ;;
+    /*|*/*)
+        apply_zone "$1"
+        exit $?
+        ;;
+esac
+
+# graphical chooser ---------------------------------------------------------
+if ! command -v gtkdialog >/dev/null 2>&1; then
+    echo "Available timezones:"
+    zone_list | sed 's/^/  /' | head -200
+    printf 'Timezone: '
+    read -r z
+    apply_zone "$z"
+    exit $?
+fi
+
+CUR=$(readlink "$TARGET" 2>/dev/null | sed "s|$ZONEINFO/||")
+[ -n "$CUR" ] || CUR=UTC
+zone_list > "$LIST" || exit 1
+
+export TZ_DLG='
+<window title="Timezone" icon-name="preferences-system-time" resizable="true" default_width="460" default_height="520">
+ <vbox space-expand="true" space-fill="true">
+  <text use-markup="true"><label>"<b><big>Select your timezone</big></b>"</label></text>
+  <text><label>Current: '"$CUR"'</label></text>
+  <tree has-focus="true" enable-search="true" headers-visible="false">
+   <variable>ZONE</variable>
+   <input>cat '"$LIST"'</input>
+   <height>340</height>
+  </tree>
+  <hbox homogeneous="true" space-expand="false" space-fill="false">
+   <button><label>Apply</label><action>exit:apply</action></button>
+   <button><label>Cancel</label><action>exit:cancel</action></button>
+  </hbox>
+ </vbox>
+</window>'
+
+eval "$(gtkdialog -p TZ_DLG 2>/dev/null)"
+rm -f "$LIST" 2>/dev/null
+
+case "$EXIT" in
+    apply)
+        [ -n "$ZONE" ] || exit 0
+        apply_zone "$ZONE"
+        if command -v gtkdialog-splash >/dev/null 2>&1; then
+            gtkdialog-splash -close never -timeout 3 -margin 8 -placement center \
+                -fontsize large -bg goldenrod -text " Timezone set to $ZONE "
+        fi
+        ;;
+esac

@@ -10,7 +10,7 @@ export OUTPUT_CHARSET=UTF-8
 
 [ ! "`pidof jwm`" ] && gtkdialog-splash -close never -timeout 5 -margin 10 -placement center -fontsize large -bg goldenrod -text " $(gettext 'The JWM window manager is not active !') " && exit 0
 
-JWMDPID=$(busybox ps | grep -Ea -- 'gtkdialog|gtk2dialog' | grep -a -- 'JWMDESK ' | awk '{print $1}')
+JWMDPID=$( { busybox ps 2>/dev/null || ps -eo pid=,args= 2>/dev/null || ps aux; } | grep -Ea -- 'gtkdialog|gtk2dialog' | grep -a -- 'JWMDESK ' | awk '{print $1}')
 
 if [ "$JWMDPID" ]; then
  gtkdialog-splash -close never -timeout 3 -margin 10 -placement center -fontsize large -bg goldenrod -text " $(gettext 'Processing, please wait...') " &
@@ -38,6 +38,82 @@ mkdir -p $PREFDIR $TMPDIR
 JWM_VER=$(jwm -v | head -n1 | cut -d " " -f2- | cut -d " " -f1 | sed -e 's/[snvgit-]//g')
 
 export VERSION APPDIR ICONDIR PIXMAPSDIR PREFDIR TMPDIR JWM_VER JWMDPID
+
+########################################################################
+# Distribution / desktop detection                                     #
+#                                                                      #
+# KLV-Boxer-xlibre is Void Linux + JWM + a ROX-Filer2 pinboard +       #
+# jgmenu.  Puppy Linux and EasyOS keep their original behaviour; the   #
+# flags below let the same tree run on all three.                      #
+########################################################################
+KLV="false"
+if [ -r /etc/os-release ]; then
+ . /etc/os-release 2>/dev/null
+ case "${ID:-} ${ID_LIKE:-}" in *void*) KLV="true" ;; esac
+ case "${PRETTY_NAME:-}" in *KLV*|*Void*) KLV="true" ;; esac
+fi
+if [ -r /etc/DISTRO_SPECS ]; then
+ DISTRO_COMPAT=$( . /etc/DISTRO_SPECS 2>/dev/null; echo "${DISTRO_BINARY_COMPAT:-}" )
+ case "$DISTRO_COMPAT" in void_linux|void) KLV="true" ;; esac
+fi
+[ -e /etc/void-version ] && KLV="true"
+command -v xbps-install >/dev/null 2>&1 && KLV="true"
+[ -d /usr/local/easy_version ] && KLV="false"
+
+# jgmenu is the application menu on KLV-Boxer-xlibre (there is no JWM root menu)
+JGMENU="false"
+if [ "$KLV" = "true" ] && command -v jgmenu_run >/dev/null 2>&1; then
+ JGMENU="true"
+fi
+
+# ROX-Filer2 keeps its desktop settings in desktop.conf, not PuppyPin
+ROX_DESKTOP_CONF="$HOME/.config/rox.sourceforge.net/ROX-Filer/desktop.conf"
+export KLV JGMENU ROX_DESKTOP_CONF
+
+# Resolve icon names/paths that JWM cannot find.  Puppy's tray presets point
+# at /usr/local/lib/X11/pixmaps/*.png (absent on Void) and .desktop files may
+# use a bare icon name that is not in JWM's IconPath.  Rewrite both in place.
+tray_icons_fix()
+{
+ f="$1"
+ [ -f "$f" ] || return 0
+ icon_dirs="/usr/share/pixmaps /usr/local/share/pixmaps /usr/share/icons /usr/local/jwmdesk/icons /usr/local/jwmdesk/jwm_menu_icons"
+ grep -ao 'icon="[^"]*"' "$f" 2>/dev/null | sed 's/^icon="//; s/"$//' | sort -u |
+ while IFS= read -r ic; do
+  [ -n "$ic" ] || continue
+  [ -e "$ic" ] && continue
+  base=${ic##*/}
+  base=${base%.*}
+  case "$base" in
+   ''|hide|none)               continue ;;
+   home48)                     base=user-home ;;
+   configuration48|setup48)    base=preferences-system ;;
+   console48)                  base=utilities-terminal ;;
+   pc48)                       base=utilities-system-monitor ;;
+   edit48)                     base=accessories-text-editor ;;
+   word48|spread48)            base=x-office-document ;;
+   paint48)                    base=applications-graphics ;;
+   www48)                      base=web-browser ;;
+   multimedia48)               base=applications-multimedia ;;
+   shutdown48)                 base=system-shutdown ;;
+   drive48)                    base=drive-harddisk ;;
+   pet48|install48)            base=system-software-install ;;
+   email48)                    base=internet-mail ;;
+   chat48)                     base=internet-chat ;;
+   connect48)                  base=network-wireless ;;
+   date48)                     base=x-office-calendar ;;
+   desktop)                    base=user-desktop ;;
+  esac
+  all=$(find $icon_dirs \( -type f -o -type l \) \
+        \( -name "$base.png" -o -name "$base.svg" -o -name "$base.xpm" \) 2>/dev/null)
+  pick=$(echo "$all" | grep -aE '/48(x48)?/' | head -n 1)
+  [ -z "$pick" ] && pick=$(echo "$all" | grep -aE '/(64|32|128|256)(x[0-9]+)?/|/scalable/' | head -n 1)
+  [ -z "$pick" ] && pick=$(echo "$all" | grep -a . | head -n 1)
+  [ -n "$pick" ] && sed -i "s|icon=\"$ic\"|icon=\"$pick\"|g" "$f"
+ done
+ return 0
+}
+export -f tray_icons_fix
 
 #define gtkdialog
 [ "`which gtkdialog4 2>/dev/null`" ] && GTKDIALOG=gtkdialog4 || GTKDIALOG=gtkdialog
@@ -92,7 +168,13 @@ if [ "$GTK3" = "true" ]; then
 fi
 
 #define fixmenus
-[[ $(grep -aF -- 'for ONESRC in /etc/xdg/templates' /usr/sbin/fixmenus 2>/dev/null) ]] && FIXMENUS='/usr/sbin/fixmenus' || FIXMENUS='/usr/local/jwmdesk/fixmenus'
+if [ "$KLV" = "true" ]; then
+ FIXMENUS='/usr/local/jwmdesk/fixmenus' # safe Void/KLV version shipped with JWMDesk
+elif [[ $(grep -aF -- 'for ONESRC in /etc/xdg/templates' /usr/sbin/fixmenus 2>/dev/null) ]]; then
+ FIXMENUS='/usr/sbin/fixmenus'
+else
+ FIXMENUS='/usr/local/jwmdesk/fixmenus'
+fi
 [ -d /usr/local/easy_version ] && FIXMENUS='/usr/sbin/fixmenus'
 export FIXMENUS
 
@@ -266,14 +348,32 @@ else
 fi
 
 #define icon layout option (requires Rox pinboard)
-ps="`busybox ps`"
+ps="`busybox ps 2>/dev/null || ps -eo pid=,args= 2>/dev/null || ps aux`"
 echo "$ps" | grep -q -m1 "ROX-Filer -p" && ROX_PINBOARD="yes"
-[ "$ROX_PINBOARD" ] && ICONLAYOUT_STATE="true" || ICONLAYOUT_STATE="false"
+# ROX-Filer2 on KLV starts as "rox --desktop" and stores desktop.conf
+echo "$ps" | grep -qE -m1 'rox.*(--desktop|--pinboard| -p( |$))' && ROX_PINBOARD="yes"
+[ -f "$ROX_DESKTOP_CONF" ] && ROX_PINBOARD="yes"
+if [ "$ROX_PINBOARD" ]; then
+ ICONLAYOUT_STATE="true"
+ if [ "$KLV" = "true" ]; then
+  ICONLAYOUT_EXE="rox --desktop-apps"
+  ICONLAYOUT_TIP="$(gettext 'Manage desktop icons (ROX-Filer2)')"
+ else
+  ICONLAYOUT_EXE="/usr/local/desksetup/desksetup.sh"
+  ICONLAYOUT_TIP="$(gettext 'Select layout of desktop icons')"
+ fi
+else
+ ICONLAYOUT_STATE="false"
+ ICONLAYOUT_EXE=""
+ ICONLAYOUT_TIP="$(gettext 'Select layout of desktop icons')"
+fi
 
 #define drive icon manager option
 ICONMANAGER_STATE="true"
 if [ "`which eventmanager 2>/dev/null`" ]; then
  DRIVEICONS_EXE="eventmanager desktop"
+elif [ "$KLV" = "true" ] && [ -f "$ROX_DESKTOP_CONF" ]; then
+ DRIVEICONS_EXE="rox --desktop-drive-icon-layout"
 else
  ICONMANAGER_STATE="false"
  DRIVEICONS_EXE=""
@@ -334,6 +434,15 @@ else
  PUPPYSETUP_EXE=""
 fi
 
+if [ "$KLV" = "true" ]; then
+ PUPPYSETUP_TITLE="$(gettext 'System Setup')"
+ PUPPYSETUP_TIP="$(gettext 'Basic system configuration')"
+else
+ PUPPYSETUP_TITLE="$(gettext 'Puppy Setup')"
+ PUPPYSETUP_TIP="$(gettext 'Puppy setup guide')"
+fi
+export PUPPYSETUP_TITLE PUPPYSETUP_TIP
+
 #define default applications option
 DEFAULTAPPS_STATE="true"
 if [ "`which defaults-chooser2 2>/dev/null`" ]; then
@@ -365,7 +474,9 @@ if [ -f /usr/sbin/menumanager ]; then
 fi
 
 func_menu_manager(){
-if [ ! -f /usr/sbin/menumanager ]; then
+if [ "$JGMENU" = "true" ]; then
+ jgmenu_settings & exit 0
+elif [ ! -f /usr/sbin/menumanager ]; then
  /usr/local/jwmdesk/menumanager & exit 0
 else
  LMM=$(cat $PREFDIR/legacy-mm 2>/dev/null)
@@ -387,7 +498,7 @@ export -f func_menu_manager
 #define menu height
 MHT=$(grep -a "RootMenu label" /etc/xdg/templates/_root_.jwmrc | grep -a MENHEIGHT 2>/dev/null)
 [ "$MHT" = "" ] && MHT=$(grep -a "MH=" /usr/sbin/fixmenus 2>/dev/null)
-if [ "$MHT" ] && [ ! -d /usr/local/easy_version ]; then
+if [ "$MHT" ] && [ ! -d /usr/local/easy_version ] && [ "$JGMENU" != "true" ]; then
  JWM_MENUHEIGHT=''
  NEWMENHEIGHT=''
  jwm_menuheight () {
@@ -438,7 +549,42 @@ if [ "$MHT" ] && [ ! -d /usr/local/easy_version ]; then
 fi
 
 #define menu button and menu label options
-if [ -d /usr/local/easy_version ]; then #EasyOS (disable)
+if [ "$JGMENU" = "true" ]; then #KLV-Boxer-xlibre: jgmenu, no JWM root menu
+ MENUBUTTON='   <text space-expand="false" space-fill="false" use-markup="true"><label>"<b><big>'$(gettext 'Menu')'</big></b>"</label></text>
+   <text xalign="0"><label>'$(gettext 'This desktop uses jgmenu for the application menu.')'</label></text>
+   <hbox space-expand="false" space-fill="false" homogeneous="true">
+    <button width-request="171" tooltip-text=" '$(gettext 'Edit the jgmenu configuration')' ">
+     <label>'$(gettext 'Menu Settings')' </label>
+     <input file>'$ICONDIR'/menu.svg</input><height>20</height><width>20</width>
+     <action>jgmenu_settings &</action>
+    </button>
+    <button width-request="171" tooltip-text=" '$(gettext 'Open the application menu')' ">
+     <label>'$(gettext 'Open Menu')' </label>
+     <input file>'$ICONDIR'/menushow.svg</input><height>20</height><width>20</width>
+     <action>jgmenu_run &</action>
+    </button>
+   </hbox>'
+
+ jgmenu_settings()
+{
+ conf="$HOME/.config/jgmenu/jgmenurc"
+ if command -v jgmenu_run >/dev/null 2>&1; then
+  if jgmenu_run --help 2>&1 | grep -qw config; then
+   jgmenu_run config &
+   return
+  fi
+  [ -f "$conf" ] || jgmenu_run init >/dev/null 2>&1
+ fi
+ [ -f "$conf" ] || { mkdir -p "$(dirname "$conf")"; : > "$conf"; }
+ editor=$(command -v defaulttexteditor || command -v geany || command -v mousepad || command -v leafpad || command -v vi)
+ case "$editor" in
+  ''|vi) xterm -e vi "$conf" & ;;
+  *) "$editor" "$conf" & ;;
+ esac
+}
+export -f jgmenu_settings
+
+elif [ -d /usr/local/easy_version ]; then #EasyOS (disable)
  MENUBUTTON=""
 else #Puppy (enable)
  MENUBUTTON=""
@@ -488,7 +634,7 @@ else #Puppy (enable)
  else
   cp -f $PIXMAPSDIR/"$MENU_ICON" /tmp/tmp; mv -f /tmp/tmp /tmp/menubutton.png
  fi
- . /etc/DISTRO_SPECS
+ [ -r /etc/DISTRO_SPECS ] && . /etc/DISTRO_SPECS
 
  MENUBUTTON='   <text space-expand="false" space-fill="false" use-markup="true"><label>"<b><big>'$(gettext 'Menu Button')'</big></b>"</label></text>
    <hbox space-expand="false" space-fill="false" homogeneous="true">
@@ -571,13 +717,19 @@ else #Puppy (enable)
 
 fi
 
-MENU='
-  <vbox space-expand="true" space-fill="true" margin="5">
-   <text height-request="10"><label>""</label></text>
-  '$JWM_MENUHEIGHT'
-  '$MENUBUTTON'
-   <text space-expand="true" space-fill="true" height-request="35"><label>""</label></text>
-   <text space-expand="false" space-fill="false" use-markup="true"><label>"<b><big>'$(gettext 'Menu Manager')'</big></b>"</label></text>
+#define menu manager section (jgmenu has no JWM root menu to edit)
+if [ "$JGMENU" = "true" ]; then
+ MENU_MANAGER='   <text space-expand="false" space-fill="false" use-markup="true"><label>"<b><big>'$(gettext 'Menu Manager')'</big></b>"</label></text>
+   <text xalign="0"><label>'$(gettext 'Applications are listed by jgmenu from the installed .desktop files.')'</label></text>
+   <hbox space-expand="false" space-fill="false" homogeneous="true">
+    <button height-request="102" width-request="154" image-position="2" tooltip-text=" '$(gettext 'Edit the jgmenu configuration')' ">
+     <label>'$(gettext 'Menu Settings')' </label>
+     <input file>'$ICONDIR'/menu.svg</input><height>56</height><width>56</width>
+     <action>jgmenu_settings &</action>
+    </button>
+   </hbox>'
+else
+ MENU_MANAGER='   <text space-expand="false" space-fill="false" use-markup="true"><label>"<b><big>'$(gettext 'Menu Manager')'</big></b>"</label></text>
    <hbox space-expand="false" space-fill="false" homogeneous="true">
     <button height-request="102" width-request="154" image-position="2" tooltip-text=" '$(gettext 'Manage apps in the system menu')' ">
      <label>'$(gettext 'Item Editor')' </label>
@@ -585,7 +737,17 @@ MENU='
      <action>func_menu_manager &</action>
     </button>
    </hbox>
-   '$menu_checkbox'
+   '$menu_checkbox''
+fi
+export MENU_MANAGER
+
+MENU='
+  <vbox space-expand="true" space-fill="true" margin="5">
+   <text height-request="10"><label>""</label></text>
+  '$JWM_MENUHEIGHT'
+  '$MENUBUTTON'
+   <text space-expand="true" space-fill="true" height-request="35"><label>""</label></text>
+   '$MENU_MANAGER'
    <pixmap><input file>'$ICONDIR'/blank1.png</input></pixmap>
    <pixmap><input file>'$ICONDIR'/blank1.png</input></pixmap>
    <pixmap space-expand="true" space-fill="true"><input file>'$ICONDIR'/blank1.png</input></pixmap>
@@ -842,8 +1004,17 @@ sed -i -e "s/^.*<FocusModel.*$/<FocusModel>$FOCUS_MODEL<\/FocusModel>/" $HOME/.j
 [ ! "$SNAP_DISTANCE" ] && SNAP_DISTANCE="5"
 sed -i -e "s/^.*<SnapMode.*$/<SnapMode distance=\"$SNAP_DISTANCE\">$SNAP_MODE<\/SnapMode>/" $HOME/.jwm/jwmrc-personal
 if [ "$AEROSNAP" = "true" ]; then
- [ ! "`grep -a 'aerosnap<' /etc/xdg/templates/_root_.jwmrc 2>/dev/null`" ] && sed -i '0,/<Group>/ s/<Group>/<Group><Option>aerosnap<\/Option><\/Group>\n<Group>/' /etc/xdg/templates/_root_.jwmrc
- [ ! "`grep -a 'aerosnap<' $HOME/.jwmrc 2>/dev/null`" ] && sed -i '0,/<Group>/ s/<Group>/<Group><Option>aerosnap<\/Option><\/Group>\n<Group>/' $HOME/.jwmrc
+ # KLV: the template may not contain a <Group> block (groups are included),
+ # so fall back to inserting before </JWM>.
+ for f in /etc/xdg/templates/_root_.jwmrc $HOME/.jwmrc; do
+  [ -f "$f" ] || continue
+  grep -a 'aerosnap<' "$f" >/dev/null 2>&1 && continue
+  if grep -a '<Group>' "$f" >/dev/null 2>&1; then
+   sed -i '0,/<Group>/ s/<Group>/<Group><Option>aerosnap<\/Option><\/Group>\n<Group>/' "$f"
+  else
+   sed -i '0,/<\/JWM>/ s/<\/JWM>/<Group><Option>aerosnap<\/Option><\/Group>\n<\/JWM>/' "$f"
+  fi
+ done
  if [ "`grep -a '<Group>' $HOME/.jwm/jwmrc-personal 2>/dev/null`" ]; then
   [ "`grep -a 'aerosnap<' $HOME/.jwm/jwmrc-personal 2>/dev/null`" ] && sed -i 's/^.*aerosnap<.*$/<Option>aerosnap<\/Option>/' $HOME/.jwm/jwmrc-personal
  fi
@@ -1022,7 +1193,7 @@ ACCESSORY_PANEL=$(cat $PREFDIR/accessory_tray 2>/dev/null)
 [ ! "$ACCESSORY_PANEL" ] && ACCESSORY_PANEL="false" && echo "$ACCESSORY_PANEL" > $PREFDIR/accessory_tray
 
 if [ ! -d /usr/local/jwm_config* ]; then #legacy jwm desktop environment
- JWM_HOME="/root"
+ JWM_HOME="${HOME:-/root}"
  jwmtray=".jwmrc-tray"
  main_tray='          '
  tasklist_tray='.jwmrc-tray'
@@ -1100,7 +1271,7 @@ if [ ! -d /usr/local/jwm_config* ]; then #legacy jwm desktop environment
 else #jwm_config desktop environment
 
  [[ $(grep -B1 '<Clock' $HOME/.jwm/jwmrc-tray1 | grep 'logout_gui<') ]] && sed -i "/logout_gui</d" $HOME/.jwm/jwmrc-tray1
- JWM_HOME="/root/.jwm"
+ JWM_HOME="${HOME:-/root}/.jwm"
  DEFAULT_TRAY=$(cat $PREFDIR/default_tray 2>/dev/null)
  [ ! "$DEFAULT_TRAY" ] && DEFAULT_TRAY="jwmrc-tray1" && echo "$DEFAULT_TRAY" > $PREFDIR/default_tray
  jwmtray="$DEFAULT_TRAY"
@@ -1348,6 +1519,12 @@ fi
 
 tray_menus()
 {
+# KLV uses jgmenu; never add the JWM root submenus (Places/System/Utilities)
+[ "$JGMENU" = "true" ] && {
+ echo false > $PREFDIR/places_menu
+ echo false > $PREFDIR/system_menu
+ echo false > $PREFDIR/utilities_menu
+}
 [ -d /usr/local/jwm_config* ] && onroot_default_menu=9 || onroot_default_menu=3
 export onroot_default_menu=${onroot_default_menu}
 export onroot_places_menu=x onroot_system_menu=y onroot_utilities_menu=z
@@ -1462,6 +1639,7 @@ tray_format()
  cat /tmp/tmp2 | uniq >> /tmp/$tray1 # add menu label(s) to $tray1
  cat /tmp/tmp3 | awk '!a[$0]++' | awk -F'c:' '!seen[$2]++' >> /tmp/$tray1 # concatenate button launchers and remove lines with duplicate executables
  cat /tmp/tmp4 | uniq >> /tmp/$tray1 # append tail of $tray1
+ PAGER_LINE=$(grep -a -m1 -- '<Pager' /tmp/$tray1 | sed 's/^[[:blank:]]*//') # KLV-PATCH: pager (remember attributes)
  sed -i '/<Pager/d' /tmp/$tray1
  if [ "$PAGER_RIGHT" = "true" ]; then # move pager to right side of $tray1
    sed -i '/<TaskList/ a <Pager\/>' /tmp/$tray1
@@ -1521,6 +1699,10 @@ tray_format()
   fi
   grep -A100 -- 'STARTEXTRA' /tmp/$tray1 | grep -aF -- '<TrayButton popup=' >> $HOME/.jwm/tray-extra
  fi
+ # KLV-PATCH: pager (put the original <Pager .../> attributes back)
+ if [ "$PAGER_LINE" ] && [ "$PAGER_LINE" != "<Pager/>" ]; then
+   awk -v p="$PAGER_LINE" '{ if ($0 ~ /^[[:blank:]]*<Pager\/>[[:blank:]]*$/) sub(/<Pager\/>/, p); print }' /tmp/$tray1 > /tmp/$tray1.pgr && mv -f /tmp/$tray1.pgr /tmp/$tray1
+ fi
  mv -f /tmp/$tray1 $TRAYDIR/
  sync
 
@@ -1533,7 +1715,13 @@ tray_format()
  fi
 }
 export -f tray_format
-tray_format
+# On KLV keep the existing tray exactly as the user configured it; format it
+# only when a change is applied from the Tray or Launch tabs.
+if [ "$KLV" = "true" ]; then
+ tray_icons_fix "$JWM_HOME/$jwmtray"
+else
+ tray_format
+fi
 
 #define hybrid tray
 tray_hybrid()
@@ -2224,35 +2412,19 @@ button_add()
     [ "$BUTTONEXEC" = "showdesktop" ] && EXE_PREFIX=""
     if [ ! "`grep -aF -- $EXE_PREFIX"$BUTTONEXEC" $JWM_HOME/$jwmtray 2>/dev/null`" ]; then ### check if selected button is already in tray; i.e. do not duplicate
 
-     # 2009-NOV-06 low and high position fixed 
+     # KLV-PATCH: button_add - insert the new launcher in place. The Puppy code
+     # rebuilt the tray from line numbers that only fit its exact layout.
+     # New buttons go just before the first Pager/TaskList/Swallow/Dock/Clock
+     # element (or before </Tray> in a launcher-only tray).
      DEFAULT_TRAY=$(cat $PREFDIR/default_tray 2>/dev/null)
-     if [ "$DEFAULT_TRAY" = "jwmrc-tray2" ]; then # accessory tray (tray-2)
-      total=$(wc -l $JWM_HOME/$jwmtray | sed -e 's/ *//' | sed -e 's/ .*//g') ### get total number of lines
-      low=$(grep -an -- '^[[:blank:]]*<TrayButton' $JWM_HOME/$jwmtray 2>/dev/null | head -n 1| cut -d':' -f1)  ### get line number of the first button(Menu)
-      high=$(grep -an -- '^[[:blank:]]*<TrayButton popup' $JWM_HOME/$jwmtray 2>/dev/null | tail -n 1| cut -d':' -f1) ### get line number of the last button
-      high=$(echo "(("$high" + 1))" | bc -l)
-      last=$(echo "(("$total" - "$high" + 1))" | bc -l)
-      begin=$(echo "(("$low" + 1))" | bc -l) ### first line with panel buttons
-      cat $JWM_HOME/$jwmtray | head -n "$low" > /tmp/jwmrc-tray-1.txt
-      cat $JWM_HOME/$jwmtray | tail -n "$last" > /tmp/jwmrc-tray-3.txt
-      cat /tmp/jwmrc-tray-1.txt /tmp/jwm_cur_btn_code | awk '!a[$0]++' > /tmp/jwmrc-tray-2.txt ### concatenate headers, labels and button code; remove duplicate labels
-     else # main tray (tray-1)
-       if [ ! -d /usr/local/easy_version ]; then # Puppy Linux
-         total=$(wc -l $JWM_HOME/$jwmtray | sed -e 's/ *//' | sed -e 's/ .*//g') ### get total number of lines
-         low=$(grep -an -- '^[[:blank:]]*<TrayButton' $JWM_HOME/$jwmtray 2>/dev/null | head -n 1| cut -d':' -f1)  ### get line number of the first button(Menu)
-         high=$(head -n -6 $JWM_HOME/$jwmtray | grep -an -- '^[[:blank:]]*<TrayButton popup' 2>/dev/null | tail -n 1| cut -d':' -f1) ### get line number of the last button
-         high=$(echo "(("$high" + 1))" | bc -l)
-         last=$(echo "(("$total" - "$high" + 1))" | bc -l)
-         begin=$(echo "(("$low" + 1))" | bc -l) ### first line with panel buttons
-         cat $JWM_HOME/$jwmtray | head -n "$low" > /tmp/jwmrc-tray-1.txt
-         if [ -d /usr/local/jwm_config* ]; then
-           LABELS=$(head -n -6 $JWM_HOME/$jwmtray | grep -a -- '<TrayButton label' 2>/dev/null) ### support more than one menu label
-           echo "$LABELS" >> /tmp/jwmrc-tray-1.txt ### add all menu labels
-         fi
-         cat $JWM_HOME/$jwmtray | tail -n "$last" > /tmp/jwmrc-tray-3.txt
-         cat /tmp/jwmrc-tray-1.txt /tmp/jwm_cur_btn_code | awk '!a[$0]++' > /tmp/jwmrc-tray-2.txt ### concatenate headers, labels and button code; remove duplicate labels
-       fi
+     ins=$(grep -anE -- '^[[:blank:]]*<(Pager|TaskList|Swallow|Dock|Clock)' $JWM_HOME/$jwmtray 2>/dev/null | head -n 1 | cut -d':' -f1)
+     [ ! "$ins" ] && ins=$(grep -an -- '</Tray>' $JWM_HOME/$jwmtray 2>/dev/null | tail -n 1 | cut -d':' -f1)
+     if [ ! "$ins" ]; then
+       Xdialog --title "$(gettext 'New button')" --icon "$ALERT" --no-buttons --infobox "\n  $(gettext 'Cannot find a place for the button in the tray file.')  \n" 0 0 3000 &
+       exit 1
      fi
+     head -n $((ins-1)) $JWM_HOME/$jwmtray > /tmp/jwmrc-tray-2.txt
+     tail -n +$ins $JWM_HOME/$jwmtray > /tmp/jwmrc-tray-3.txt
 
      POPUP=$(grep -a -m1 '^Name=' "$DTD/$NEWBUTTON.desktop" | cut -d'=' -f2)
      ICON=$(grep -a -m1 '^Icon=' "$DTD/$NEWBUTTON.desktop" | cut -d'=' -f2)
@@ -2262,6 +2434,17 @@ button_add()
       <svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.0\" height=\"100\" width=\"100\">
         <path style=\"fill:none;stroke:#FF0000;stroke-width:50\" d=\"M 2,2 98,2 98,98 2,98 z\"/>
       </svg>" > $PIXMAPSDIR/no_icon.svg
+     fi
+     # KLV-PATCH: icon - JWM only searches its IconPath folders, so resolve a bare
+     # icon name (Icon=utilities-terminal) to a real file and use its full path.
+     if [ "$ICON" ] && [ "${ICON#/}" = "$ICON" ]; then
+      ICON_B="$ICON"
+      case "$ICON_B" in *.png|*.svg|*.xpm) ICON_B="${ICON_B%.*}";; esac
+      ICON_ALL=$(find /usr/share/pixmaps /usr/local/share/pixmaps /usr/share/icons \( -type f -o -type l \) \( -name "$ICON_B.png" -o -name "$ICON_B.svg" -o -name "$ICON_B.xpm" \) 2>/dev/null)
+      ICON_PICK=$(echo "$ICON_ALL" | grep -aE '/48(x48)?/' | head -n 1)
+      [ ! "$ICON_PICK" ] && ICON_PICK=$(echo "$ICON_ALL" | grep -aE '/(64|32|128|256)(x[0-9]+)?/|/scalable/' | head -n 1)
+      [ ! "$ICON_PICK" ] && ICON_PICK=$(echo "$ICON_ALL" | grep -a . | head -n 1)
+      [ "$ICON_PICK" ] && ICON="$ICON_PICK"
      fi
      ICONNAME="${ICON##*/}" # with extension
      [[ $(echo "$ICON" | grep -a '^/') ]] && [ ! -f /usr/share/pixmaps/"$ICONNAME" ] && ln -snf "$ICON" /usr/share/pixmaps/"$ICONNAME"
@@ -2290,6 +2473,7 @@ button_add()
        rm /tmp/jwmrc-tray-*
      fi
      tray_format
+     tray_icons_fix "$JWM_HOME/$jwmtray"
     else
      Xdialog --title "$(gettext 'New button')" --icon "$ALERT" --no-buttons --infobox "\n  $(gettext "$BUTTONEXEC is already selected !")  \n" 0 0 3000 &
     fi
@@ -2354,7 +2538,7 @@ jwm_restart(){
  XPID2=$!
  WAITCNT=0
  while [ $WAITCNT -lt 30 ];do
-  JWMDPID=$(busybox ps | grep -Ea -- 'gtkdialog|gtk2dialog' | grep -a -- 'JWMDESK ' | awk '{print $1}')
+  JWMDPID=$( { busybox ps 2>/dev/null || ps -eo pid=,args= 2>/dev/null || ps aux; } | grep -Ea -- 'gtkdialog|gtk2dialog' | grep -a -- 'JWMDESK ' | awk '{print $1}')
   [ -n "$JWMDPID" ] && break
   WAITCNT=`expr $WAITCNT + 1`
   sleep 1
@@ -2591,6 +2775,7 @@ launchbar()
       echo "jwmrc-tray1" > $PREFDIR/default_tray
      fi
     fi
+    [ -n "$LAUNCHBAR" ] && tray_icons_fix "$HOME/$LAUNCHBAR"
     sync
 
     #update launch bar
@@ -2730,6 +2915,8 @@ else
   ACCESSORY_MENUS=''
  fi
 fi
+# jgmenu supplies the application menu on KLV; JWM root submenus are unused
+[ "$JGMENU" = "true" ] && ACCESSORY_MENUS=''
 
 EASYOS_UI_MANAGER=''
 if [ -d /usr/local/easy_version ] && [ -f /etc/uimanager ]; then #EasyOS
@@ -3052,10 +3239,10 @@ export JWMDESK='
     </button>
    </vbox>
    <vbox space-expand="true" space-fill="true">
-    <button sensitive="'$ICONLAYOUT_STATE'" image-position="2" height-request="100" width-request="'$button_width_request'" tooltip-text=" '$(gettext 'Select layout of desktop icons')' ">
+    <button sensitive="'$ICONLAYOUT_STATE'" image-position="2" height-request="100" width-request="'$button_width_request'" tooltip-text=" '$ICONLAYOUT_TIP' ">
     <label>'$(gettext 'Icon Layout')'</label>
      <input file>'$ICONDIR'/desktop.svg</input><height>56</height><width>56</width>
-     <action>/usr/local/desksetup/desksetup.sh &</action>
+     <action>'$ICONLAYOUT_EXE' &</action>
     </button>
    </vbox>
    <vbox space-expand="true" space-fill="true">
@@ -3096,8 +3283,8 @@ export JWMDESK='
    <text use-markup="true"><label>"<b><big>'$(gettext 'Setup')'</big></b>"</label></text>
    <hbox homogeneous="true" space-expand="true" space-fill="true">
    <vbox space-expand="true" space-fill="true">
-    <button sensitive="'$PUPPYSETUP_STATE'" image-position="2" height-request="100" width-request="'$button_width_request'" tooltip-text=" '$(gettext 'Puppy setup guide')' ">
-    <label>'$(gettext 'Puppy Setup')'</label>
+    <button sensitive="'$PUPPYSETUP_STATE'" image-position="2" height-request="100" width-request="'$button_width_request'" tooltip-text=" '$PUPPYSETUP_TIP' ">
+    <label>'$PUPPYSETUP_TITLE'</label>
      <input file>'$ICONDIR'/preferences.svg</input><height>56</height><width>56</width>
      <action>'$PUPPYSETUP_EXE' &</action>
     </button>

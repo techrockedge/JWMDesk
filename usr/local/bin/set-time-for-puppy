@@ -1,0 +1,73 @@
+#!/bin/bash
+# set-time-for-puppy - set the system date/time on Void Linux / KLV-Boxer-xlibre.
+#
+# Usage:
+#   set-time-for-puppy                       graphical dialog
+#   set-time-for-puppy "2026-11-30 14:30:00" set directly
+#
+# The name is kept for compatibility with the JWMDesk / Puppy callers.
+
+export TEXTDOMAIN=jwmdesk
+export OUTPUT_CHARSET=UTF-8
+
+apply_datetime() {
+    dt="$1"
+    [ -n "$dt" ] || return 1
+    if date -s "$dt" >/dev/null 2>&1; then
+        hwclock --systohc >/dev/null 2>&1 || true
+        echo "Date/time set to $(date '+%Y-%m-%d %H:%M:%S')"
+        return 0
+    fi
+    echo "Could not set the date/time: $dt" >&2
+    return 1
+}
+
+if [ -n "$1" ]; then
+    apply_datetime "$*"
+    exit $?
+fi
+
+NOW_DATE=$(date '+%Y-%m-%d')
+NOW_TIME=$(date '+%H:%M:%S')
+
+if ! command -v gtkdialog >/dev/null 2>&1; then
+    printf 'Date (YYYY-MM-DD): '; read -r d
+    printf 'Time (HH:MM:SS): ';   read -r t
+    apply_datetime "$d $t"
+    exit $?
+fi
+
+export SETTIME_DLG='
+<window title="Date & Time" icon-name="preferences-system-time" resizable="false">
+ <vbox space-expand="true" space-fill="true">
+  <text use-markup="true"><label>"<b><big>Set date and time</big></b>"</label></text>
+  <frame Date>
+   <hbox>
+    <text><label>Date (YYYY-MM-DD)</label></text>
+    <entry><variable>NEWDATE</variable><default>'"$NOW_DATE"'</default></entry>
+   </hbox>
+  </frame>
+  <frame Time>
+   <hbox>
+    <text><label>Time (HH:MM:SS)</label></text>
+    <entry><variable>NEWTIME</variable><default>'"$NOW_TIME"'</default></entry>
+   </hbox>
+  </frame>
+  <hbox homogeneous="true" space-expand="false" space-fill="false">
+   <button><label>Apply</label><action>exit:apply</action></button>
+   <button><label>Cancel</label><action>exit:cancel</action></button>
+  </hbox>
+ </vbox>
+</window>'
+
+eval "$(gtkdialog -p SETTIME_DLG 2>/dev/null)"
+
+case "$EXIT" in
+    apply)
+        apply_datetime "$NEWDATE $NEWTIME"
+        if command -v gtkdialog-splash >/dev/null 2>&1; then
+            gtkdialog-splash -close never -timeout 3 -margin 8 -placement center \
+                -fontsize large -bg goldenrod -text " Date/time set to $(date '+%Y-%m-%d %H:%M:%S') "
+        fi
+        ;;
+esac

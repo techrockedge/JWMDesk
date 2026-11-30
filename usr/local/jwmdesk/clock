@@ -39,7 +39,7 @@ ln -sf $APPDIR/jwm_menu_icons/clock_digital.svg /usr/share/icons/hicolor/48x48/a
 
 # find jwm tray with clock widget
 if [ -d /usr/local/jwm_config* ]; then #25 Dec 2015
- JWM_HOME="/root/.jwm"
+ JWM_HOME="${HOME:-/root}/.jwm"
  if [ "`grep '<Clock' $HOME/.jwm/jwmrc-tray1`" ]; then
   jwmtray="jwmrc-tray1"
  elif [ "`grep '<Clock' $HOME/.jwm/jwmrc-tray2`" ]; then
@@ -50,7 +50,7 @@ if [ -d /usr/local/jwm_config* ]; then #25 Dec 2015
   jwmtray="jwmrc-tray4"
  fi
 else
- JWM_HOME="/root"
+ JWM_HOME="${HOME:-/root}"
  jwmtray=".jwmrc-tray"
 fi
 
@@ -86,7 +86,16 @@ clock_func(){
 }
 
 # set buttons for external applications
-[ "`which minixcal 2>/dev/null`" ] && calendar=minixcal || calendar=xcalendar
+# Void/KLV has none of the Puppy calendars; pick whatever is installed.
+calendar=""
+for c in minixcal gsimplecal xcalendar osmo gnome-calendar korganizer; do
+	[ "`which $c 2>/dev/null`" ] && { calendar=$c; break; }
+done
+[ "$calendar" ] && calendarbutton='
+		<button has-focus="true" use-underline="true" tooltip-text=" '"$(gettext 'Calendar')"' ">
+			<input file>'$ICONDIR2'/calendar.png</input><height>25</height><width>25</width>
+			<action>'${calendar}' &</action>
+		</button>' || calendarbutton=''
 
 [ "`which set-time-for-puppy 2>/dev/null`" ] && timeset='
 		<button use-underline="true" tooltip-text=" '"$(gettext 'Set date and time')"' ">
@@ -103,6 +112,7 @@ clock_func(){
 [ -f /usr/local/psync/psync ] && psync_cmd=/usr/local/psync/psync
 [ ! "$psync_cmd" ] && [ "`which psync 2>/dev/null`" ] && psync_cmd=psync
 [ -f /etc/psync.servers ] && psync_cmd=/usr/local/jwmdesk/psync
+[ ! "$psync_cmd" ] && [ -f /usr/local/jwmdesk/psync ] && psync_cmd=/usr/local/jwmdesk/psync
 [ "`which qsync 2>/dev/null`" ] && psync_cmd=qsync
 [ "$psync_cmd" ] && timesync='
 		<button use-underline="true" tooltip-text=" '"$(gettext 'Sync with time server')"' ">
@@ -178,10 +188,7 @@ export GUI='<window title="'"$(gettext 'JWMclock')"'" icon-name="clock_digital" 
 	<hseparator></hseparator>
 
 	<hbox space-expand="true" space-fill="true">
-		<button has-focus="true" use-underline="true" tooltip-text=" '"$(gettext 'Calendar')"' ">
-			<input file>'$ICONDIR2'/calendar.png</input><height>25</height><width>25</width>
-			<action>'${calendar}' &</action>
-		</button>
+		'$calendarbutton'
 		'$timeset'
 		'$timezone'
 		'$timesync'

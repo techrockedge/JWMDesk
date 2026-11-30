@@ -11,7 +11,7 @@ export APPDIR=/usr/local/jwmdesk
 
 [ "`which gtkdialog4 2>/dev/null`" ] && export GTKDIALOG=gtkdialog4 || export GTKDIALOG=gtkdialog
 
-mkdir -p $HOME/.config/wallpaper
+mkdir -p $HOME/.config/wallpaper /usr/share/backgrounds
 
 #define header
 XML_INFO_COLOR='#EDEBD7' # background color
@@ -57,7 +57,7 @@ bg_mode_options="
      <action>echo \$bg_mode > $HOME/.config/wallpaper/backgroundmode</action>
     </comboboxtext>"
 
-ps="`busybox ps`"
+ps="`busybox ps 2>/dev/null || ps -eo pid=,args= 2>/dev/null || ps aux`"
 echo "$ps" | grep -q -m1 'pcmanfm --desktop' && PCMANFM=yes
 [ "$PCMANFM" ] && bg_mode_options=""
 
@@ -90,7 +90,14 @@ fi
 
 #rox desktop (Puppy and EasyOS)
 curIMAGEFILE=""
-if [ -f $HOME/Choices/ROX-Filer/PuppyPin ];then
+ROX_DESKTOP_CONF="$HOME/.config/rox.sourceforge.net/ROX-Filer/desktop.conf"
+if [ -f "$ROX_DESKTOP_CONF" ]; then # ROX-Filer2 (KLV-Boxer-xlibre)
+ if [ "`grep '^Wallpaper=' $ROX_DESKTOP_CONF 2>/dev/null`" ]; then
+  curIMAGEFILE="`grep '^Wallpaper=' $ROX_DESKTOP_CONF | cut -d '=' -f2-`"
+  curIMAGEBASE=${curIMAGEFILE##*/}
+  [ ! -f /usr/share/backgrounds/${curIMAGEBASE} ] && [ -f "$curIMAGEFILE" ] && cp -f "$curIMAGEFILE" /usr/share/backgrounds/
+ fi
+elif [ -f $HOME/Choices/ROX-Filer/PuppyPin ];then
  if [ "`grep '<backdrop' $HOME/Choices/ROX-Filer/PuppyPin 2>/dev/null`" ]; then
   curIMAGEFILE="`grep '<backdrop' $HOME/Choices/ROX-Filer/PuppyPin | cut -f 2 -d '>' | cut -f 1 -d '<'`"
   curIMAGEBASE=${curIMAGEFILE##*/}
@@ -100,8 +107,9 @@ if [ -f $HOME/Choices/ROX-Filer/PuppyPin ];then
 fi
 
 #non-rox desktop (Puppy)
-ps="`busybox ps`"
+ps="`busybox ps 2>/dev/null || ps -eo pid=,args= 2>/dev/null || ps aux`"
 echo "$ps" | grep -q -m1 "ROX-Filer -p" && ROX_PINBOARD="yes"
+[ -f "$ROX_DESKTOP_CONF" ] && ROX_PINBOARD="yes"
 if [ ! "$ROX_PINBOARD" ]; then
  curIMAGEFILE=""
  if [ "`grep 'Background type=' $HOME/.jwm/jwmrc-wallpaper 2>/dev/null`" ]; then

@@ -37,6 +37,8 @@ HEADER="
 [ ! "$psync_cmd" ] && [ "`which psync 2>/dev/null`" ] && psync_cmd=psync
 [ -f /etc/psync.servers ] && psync_cmd=/usr/local/jwmdesk/psync
 [ ! "$psync_cmd" ] && [ -f /usr/sbin/qsync ] && psync_cmd=/usr/sbin/qsync
+# KLV/Void: the bundled psync is always available
+[ ! "$psync_cmd" ] && [ -f /usr/local/jwmdesk/psync ] && psync_cmd=/usr/local/jwmdesk/psync
 
 # gui
 export TimeWizard='

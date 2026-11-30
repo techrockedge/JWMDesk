@@ -11,6 +11,7 @@
 # 210415 radky: adjust for JWMdesk
 # 210930 radky: adjust GUI header
 # 220101 radky: adjust compatibility with upstream Woof-CE
+# 261130 KLV: distro-aware buttons (Void / KLV-Boxer-xlibre)
 
 export TEXTDOMAIN=wizardwizard
 export OUTPUT_CHARSET=UTF-8
@@ -21,10 +22,38 @@ export ICONDIR=$APPDIR/jwm_menu_icons
 
 # define gtkdialog
 [ "`which gtkdialog4 2>/dev/null`" ] && GTKDIALOG=gtkdialog4 || GTKDIALOG=gtkdialog
+if [ "`which gtk2dialog 2>/dev/null`" ]; then
+ gtk2_dialog=$(cat $APPDIR/.jcc/gtk2-dialog 2>/dev/null)
+ [ ! "$gtk2_dialog" ] && gtk2_dialog="true"
+ [ "$gtk2_dialog" = "true" ] && GTKDIALOG=gtk2dialog
+fi
 export GTKDIALOG
 
+# ---------------------------------------------------------------- distro
+KLV="false"
+if [ -r /etc/os-release ]; then
+ . /etc/os-release 2>/dev/null
+ case "${ID:-} ${ID_LIKE:-}" in *void*) KLV="true" ;; esac
+ case "${PRETTY_NAME:-}" in *KLV*|*Void*) KLV="true" ;; esac
+fi
+if [ -r /etc/DISTRO_SPECS ]; then
+ DISTRO_COMPAT=$( . /etc/DISTRO_SPECS 2>/dev/null; echo "${DISTRO_BINARY_COMPAT:-}" )
+ case "$DISTRO_COMPAT" in void_linux|void) KLV="true" ;; esac
+fi
+[ -e /etc/void-version ] && KLV="true"
+command -v xbps-install >/dev/null 2>&1 && KLV="true"
+[ -d /usr/local/easy_version ] && KLV="false"
+
+if [ "$KLV" = "true" ]; then
+ SETUP_TITLE="$(gettext 'System Setup')"
+ SETUP_SUB="$(gettext 'Basic configuration guide')"
+else
+ SETUP_TITLE="$(gettext 'Puppy Setup')"
+ SETUP_SUB="$(gettext 'Basic configuration guide')"
+fi
+
 # set header
-. /etc/DISTRO_SPECS
+. /etc/DISTRO_SPECS 2>/dev/null
 XML_INFO_COLOR='#EDEBD7' # background color
 XML_INFO_OPACITY=0.5 # background opacity
 . $APPDIR/xml_info_jwmdesk gtk > /dev/null # build bg_pixmap for gtk-theme
@@ -32,8 +61,8 @@ XML_INFO_OPACITY=0.5 # background opacity
 BOX_HEIGHT=90 # HEADER
 ICON=$APPDIR/icons/puppy_config.svg
 ICON_HEIGHT=85
-MSG_1="<b><span size='"'x-large'"'>$(gettext "Puppy Setup")</span></b>"
-MSG_2="<b>$(gettext "Basic configuration guide")</b>"
+MSG_1="<b><span size='"'x-large'"'>$SETUP_TITLE</span></b>"
+MSG_2="<b>$SETUP_SUB</b>"
 MSG_3="<b>$DISTRO_NAME $DISTRO_VERSION</b>"
 ALIGN=center # center or left
 HEADER="
@@ -43,7 +72,7 @@ HEADER="
 
 # define menu manager
 menu_checkbox=''
-if [ -f /usr/sbin/menumanager ]; then
+if [ -f /usr/sbin/menumanager ] && [ "$KLV" != "true" ]; then
    menu_checkbox='
       <checkbox space-expand="false" space-fill="false">
         <label>'$(gettext 'Legacy menu manager')'</label>
@@ -56,7 +85,23 @@ if [ -f /usr/sbin/menumanager ]; then
 fi
 
 func_menu_manager(){
-if [ ! -f /usr/sbin/menumanager ]; then
+if [ "$KLV" = "true" ]; then
+ conf="$HOME/.config/jgmenu/jgmenurc"
+ if command -v jgmenu_run >/dev/null 2>&1; then
+  if jgmenu_run --help 2>&1 | grep -qw config; then
+   jgmenu_run config &
+   return
+  fi
+  [ -f "$conf" ] || jgmenu_run init >/dev/null 2>&1
+ fi
+ [ -f "$conf" ] || { mkdir -p "$(dirname "$conf")"; : > "$conf"; }
+ editor=$(command -v defaulttexteditor || command -v geany || command -v mousepad || command -v leafpad)
+ if [ "$editor" ]; then
+  "$editor" "$conf" &
+ else
+  xterm -e vi "$conf" &
+ fi
+elif [ ! -f /usr/sbin/menumanager ]; then
  /usr/local/jwmdesk/menumanager & exit 0
 else
  LMM=$(cat $PREFDIR/legacy-mm 2>/dev/null)
@@ -70,37 +115,108 @@ fi
 export -f func_menu_manager
 
 func_sound_manager(){
-if [ "`which pulseaudio 2>/dev/null`" ] || [ "`which pipewire 2>/dev/null`" ]; then
+if [ "`which pavucontrol 2>/dev/null`" ]; then
   pavucontrol &
-else
+elif [ "`which alsawizard 2>/dev/null`" ]; then
   alsawizard &
+elif [ "`which alsamixer 2>/dev/null`" ]; then
+  xterm -e alsamixer &
 fi
 }
 export -f func_sound_manager
 
+# ------------------------------------------------------- button availability
+# Language / Country
+LANG_STATE="true"
+LANG_ACTION="/usr/sbin/countrywizard &"
+if [ ! -x /usr/sbin/countrywizard ]; then
+ LANG_STATE="false"
+ LANG_ACTION="true"
+fi
+
+# Startup services
+START_STATE="true"
+START_ACTION="/usr/sbin/bootmanager &"
+if [ ! -x /usr/sbin/bootmanager ]; then
+ START_STATE="false"
+ START_ACTION="true"
+fi
+
+# Mouse / keyboard
+INPUT_STATE="true"
+INPUT_ACTION="/usr/sbin/input-wizard &"
+if [ ! -x /usr/sbin/input-wizard ]; then
+ INPUT_STATE="false"
+ INPUT_ACTION="true"
+fi
+
+# Graphics / screen
+SCREEN_STATE="true"
+SCREEN_ACTION="/usr/sbin/xserverwizard &"
+if [ ! -x /usr/sbin/xserverwizard ]; then
+ if [ -x /usr/local/dcontrol/dcontrol ]; then
+  SCREEN_ACTION="/usr/local/dcontrol/dcontrol &"
+ elif [ "`which lxrandr 2>/dev/null`" ]; then
+  SCREEN_ACTION="lxrandr &"
+ elif [ "`which xrandr 2>/dev/null`" ]; then
+  SCREEN_ACTION="xterm -e 'xrandr --query; echo; echo Press Enter to close; read x' &"
+ else
+  SCREEN_STATE="false"
+  SCREEN_ACTION="true"
+ fi
+fi
+
+# Internet
+NET_STATE="true"
+NET_ACTION="/usr/sbin/connectwizard &"
+if [ ! -x /usr/sbin/connectwizard ]; then
+ if [ "`which nm-connection-editor 2>/dev/null`" ]; then
+  NET_ACTION="nm-connection-editor &"
+ elif [ "`which nmtui 2>/dev/null`" ]; then
+  NET_ACTION="xterm -e nmtui &"
+ else
+  NET_STATE="false"
+  NET_ACTION="true"
+ fi
+fi
+
+# Printer
+PRINT_STATE="true"
+PRINT_ACTION="/usr/sbin/cups_shell &"
+if [ ! -x /usr/sbin/cups_shell ]; then
+ if [ "`which system-config-printer 2>/dev/null`" ]; then
+  PRINT_ACTION="system-config-printer &"
+ elif [ "`which xdg-open 2>/dev/null`" ]; then
+  PRINT_ACTION="xdg-open http://localhost:631 &"
+ else
+  PRINT_STATE="false"
+  PRINT_ACTION="true"
+ fi
+fi
+
 # main dialog
 export WizardWizard='
-<window title="'$(gettext 'Puppy Setup')'" icon-name="gtk-preferences" default_width="500" window-position="1" >
+<window title="'$SETUP_TITLE'" icon-name="gtk-preferences" default_width="500" window-position="1" >
 <vbox space-expand="true" space-fill="true"> 
   <vbox margin="2" space-expand="false" space-fill="false">
   '$HEADER'
   </vbox>
   <vbox margin="2" spacing="10" space-expand="true" space-fill="true">
     <hbox spacing="10" homogeneous="true" space-expand="true" space-fill="true">
-      <button image-position="2">
+      <button sensitive="'$LANG_STATE'" image-position="2">
         <label>'$(gettext 'Language / Country')'</label>
         <input file>'$ICONDIR'/country.svg</input><height>60</height><width>60</width>
-        <action>/usr/sbin/countrywizard &</action>
+        <action>'$LANG_ACTION'</action>
       </button>
-      <button image-position="2">
+      <button sensitive="'$START_STATE'" image-position="2">
         <label>'$(gettext 'Startup')'</label>
         <input file>'$ICONDIR'/startup_services.svg</input><height>60</height><width>60</width>
-        <action>/usr/sbin/bootmanager &</action>
+        <action>'$START_ACTION'</action>
       </button>
-      <button image-position="2">
+      <button sensitive="'$INPUT_STATE'" image-position="2">
         <label>'$(gettext 'Mouse / Keyboard')'</label>
          <input file>'$ICONDIR'/mouse_keyboard.svg</input><height>60</height><width>60</width>
-        <action>/usr/sbin/input-wizard &</action>
+        <action>'$INPUT_ACTION'</action>
       </button>
     </hbox>
   
@@ -115,24 +231,23 @@ export WizardWizard='
         <input file>'$APPDIR'/icons/menu.svg</input><height>60</height><width>60</width>
         <action>func_menu_manager &</action>
       </button>
-      <button image-position="2">
+      <button sensitive="'$SCREEN_STATE'" image-position="2">
         <label>'$(gettext 'Graphics / Screen')'</label>
         <input file>'$ICONDIR'/graphics.svg</input><height>60</height><width>60</width>
-        <action>/usr/sbin/xserverwizard &</action>
+        <action>'$SCREEN_ACTION'</action>
       </button>
     </hbox>
 
     <hbox spacing="10" homogeneous="true" space-expand="true" space-fill="true">
-      <button image-position="2">
+      <button sensitive="'$NET_STATE'" image-position="2">
         <label>'$(gettext 'Internet')'</label>
         <input file>'$ICONDIR'/internet_connect.svg</input><height>60</height><width>60</width>
-        <action>/usr/sbin/connectwizard &</action>
+        <action>'$NET_ACTION'</action>
       </button>
-      <button image-position="2">
-        <sensitive>'$(command -v cupsd > /dev/null && echo true || echo false)'</sensitive>
+      <button sensitive="'$PRINT_STATE'" image-position="2">
         <label>'$(gettext 'Printer')'</label>
         <input file>'$ICONDIR'/print.svg</input><height>60</height><width>60</width>
-        <action>/usr/sbin/cups_shell &</action>
+        <action>'$PRINT_ACTION'</action>
       </button>
       <button image-position="2">
         <label>'$(gettext 'Date / Time')'</label>
