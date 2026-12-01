@@ -34,6 +34,9 @@ paths working when they exist and adds native fallbacks when they do not:
   absent.
 * **System Setup** — `wizardwizard` keeps only the buttons that work on the
   host (dcontrol, pavucontrol, nm-connection-editor, the CUPS web UI, …).
+* **Default Apps** — on KLV the Puppy `defaults-chooser` is replaced by
+  `defaultapps`, a freedesktop chooser that writes `~/.config/mimeapps.list`
+  through `xdg-mime` and `xdg-settings`.
 
 ## Install
 

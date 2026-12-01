@@ -94,6 +94,7 @@ copy_tree usr/share keep
 # make sure the main entry points are executable
 for f in "$DESTROOT/usr/local/jwmdesk/jwmdesk" \
          "$DESTROOT/usr/local/jwmdesk/fixmenus" \
+         "$DESTROOT/usr/local/jwmdesk/defaultapps" \
          "$DESTROOT/usr/local/bin/jwmdesk" \
          "$DESTROOT/usr/local/bin/set_bg" \
          "$DESTROOT/usr/local/bin/timezone-set" \

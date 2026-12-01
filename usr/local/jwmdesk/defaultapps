@@ -1,0 +1,191 @@
+#!/bin/sh
+# JWMDesk - Default Applications chooser
+# KLV-Boxer-xlibre: JWM + ROX-Filer2 desktop, xdg-utils based.
+#
+# Replaces the Puppy-only defaults-chooser on distros that use the
+# freedesktop mime-apps mechanism (~/.config/mimeapps.list).
+#
+# 261130 initial version
+
+export TEXTDOMAIN=jwmdesk
+export OUTPUT_CHARSET=UTF-8
+export APPDIR=/usr/local/jwmdesk
+
+[ "`which gtkdialog4 2>/dev/null`" ] && GTKDIALOG=gtkdialog4 || GTKDIALOG=gtkdialog
+export GTKDIALOG
+
+TMP=/tmp/jwmdesk
+mkdir -p "$TMP"
+
+if ! command -v xdg-mime >/dev/null 2>&1; then
+	Xdialog --title "$(gettext 'Alert')" --beep --msgbox "\n  $(gettext 'xdg-utils is not installed.')  \n  $(gettext 'Install it with: xbps-install -S xdg-utils')  \n" 0 0
+	exit 0
+fi
+
+# where desktop entries live
+DESKTOP_DIRS="/usr/share/applications /usr/local/share/applications ${HOME:-/root}/.local/share/applications"
+
+xml_escape() {
+	printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'
+}
+
+app_label() {
+	_n=$(grep -m1 '^Name=' "$1" 2>/dev/null | cut -d= -f2-)
+	[ -z "$_n" ] && _n=$(basename "$1" .desktop)
+	printf '%s (%s)' "$_n" "$(basename "$1")"
+}
+
+# mime_matches <file> <mime>...
+mime_matches() {
+	_f=$1
+	shift
+	_mt=$(grep -m1 '^MimeType=' "$_f" 2>/dev/null | cut -d= -f2-)
+	[ -n "$_mt" ] || return 1
+	_oldifs=$IFS
+	IFS=';'
+	for _m in $_mt; do
+		for _want in "$@"; do
+			if [ "$_m" = "$_want" ]; then
+				IFS=$_oldifs
+				return 0
+			fi
+		done
+	done
+	IFS=$_oldifs
+	return 1
+}
+
+ALL_DESKTOP="$TMP/defaultapps-all"
+: > "$ALL_DESKTOP"
+for _d in $DESKTOP_DIRS; do
+	[ -d "$_d" ] && find "$_d" -maxdepth 1 -type f -name '*.desktop' 2>/dev/null
+done | sort -u > "$ALL_DESKTOP"
+
+# build_candidates <outfile> <mime>...
+build_candidates() {
+	_out=$1
+	shift
+	: > "$_out"
+	while IFS= read -r _f; do
+		[ -f "$_f" ] || continue
+		mime_matches "$_f" "$@" || continue
+		grep -q '^NoDisplay=true' "$_f" 2>/dev/null && continue
+		printf '%s|%s\n' "$(app_label "$_f")" "$_f" >> "$_out"
+	done < "$ALL_DESKTOP"
+	sort -t'|' -k1,1 "$_out" -o "$_out"
+}
+
+# key|title|mimetype;mimetype;...
+APP_GROUPS='APP_WEB|Web Browser|x-scheme-handler/http;x-scheme-handler/https;text/html
+APP_MAIL|Email|x-scheme-handler/mailto
+APP_FILE|File Manager|inode/directory
+APP_EDITOR|Text Editor|text/plain
+APP_IMAGE|Image Viewer|image/png;image/jpeg;image/gif;image/webp
+APP_PDF|PDF Viewer|application/pdf
+APP_VIDEO|Video Player|video/mp4;video/x-matroska;video/webm
+APP_AUDIO|Audio Player|audio/mpeg;audio/flac;audio/ogg;audio/x-wav
+APP_ARCHIVE|Archive Manager|application/zip;application/x-tar;application/x-compressed-tar;application/x-7z-compressed'
+
+KEEP="$(gettext '(keep current)')|"
+GROUP_XML="$TMP/defaultapps-groups.xml"
+: > "$GROUP_XML"
+
+printf '%s\n' "$APP_GROUPS" | while IFS='|' read -r _key _title _mimes; do
+	[ -n "$_key" ] || continue
+	_cand="$TMP/defaultapps-$_key"
+	# shellcheck disable=SC2086
+	build_candidates "$_cand" $(printf '%s' "$_mimes" | tr ';' ' ')
+	_firstmime=${_mimes%%;*}
+	_current=$(xdg-mime query default "$_firstmime" 2>/dev/null)
+	_deflabel="$KEEP"
+	if [ -n "$_current" ]; then
+		while IFS='|' read -r _lbl _file; do
+			if [ "$(basename "$_file")" = "$_current" ]; then
+				_deflabel="$_lbl|$_file"
+				break
+			fi
+		done < "$_cand"
+		if [ "$_deflabel" = "$KEEP" ]; then
+			for _d in $DESKTOP_DIRS; do
+				if [ -f "$_d/$_current" ]; then
+					_deflabel="$(app_label "$_d/$_current")|$_d/$_current"
+					break
+				fi
+			done
+		fi
+	fi
+	{
+		printf '  <frame>\n'
+		printf '   <text><label>%s</label></text>\n' "$(xml_escape "$_title")"
+		printf '   <combobox>\n'
+		printf '    <variable>%s</variable>\n' "$_key"
+		printf '    <default>%s</default>\n' "$(xml_escape "$_deflabel")"
+		printf '    <item>%s</item>\n' "$(xml_escape "$_deflabel")"
+		while IFS='|' read -r _lbl _file; do
+			_item="$_lbl|$_file"
+			[ "$_item" = "$_deflabel" ] && continue
+			printf '    <item>%s</item>\n' "$(xml_escape "$_item")"
+		done < "$_cand"
+		printf '   </combobox>\n'
+		printf '  </frame>\n'
+	} >> "$GROUP_XML"
+done
+
+TITLE=$(xml_escape "$(gettext 'Default Applications')")
+SUBTITLE=$(xml_escape "$(gettext 'Choose the application used for common tasks.')")
+
+export DA_DIALOG="
+<window title=\"$TITLE\" icon-name=\"preferences-desktop-default-applications\" window-position=\"1\" resizable=\"true\">
+ <vbox>
+  <hbox>
+   <pixmap><input file>$APPDIR/icons/default_apps.svg</input><height>48</height><width>48</width></pixmap>
+   <text use-markup=\"true\"><label>\"<b><span size='x-large'>$TITLE</span></b>\"</label></text>
+  </hbox>
+  <text><label>$SUBTITLE</label></text>
+  <vbox scrollable=\"true\" height-request=\"430\" spacing=\"4\">
+$(cat "$GROUP_XML")
+  </vbox>
+  <hbox homogeneous=\"true\" space-expand=\"false\" space-fill=\"false\">
+   <button ok></button>
+   <button cancel></button>
+  </hbox>
+ </vbox>
+</window>"
+
+eval "$($GTKDIALOG -p DA_DIALOG)"
+EXIT=$?
+
+apply_group() {
+	_key=$1
+	shift
+	eval "_val=\${$_key}"
+	[ -n "$_val" ] || return 0
+	_file=${_val##*|}
+	case "$_file" in
+		*.desktop) ;;
+		*) return 0 ;;
+	esac
+	[ -f "$_file" ] || return 0
+	xdg-mime default "$_file" "$@" 2>/dev/null
+}
+
+if [ "$EXIT" = "0" ]; then
+	apply_group APP_WEB x-scheme-handler/http x-scheme-handler/https text/html
+	if [ -n "${APP_WEB:-}" ]; then
+		_web=${APP_WEB##*|}
+		case "$_web" in
+			*.desktop) xdg-settings set default-web-browser "$(basename "$_web")" 2>/dev/null ;;
+		esac
+	fi
+	apply_group APP_MAIL x-scheme-handler/mailto
+	apply_group APP_FILE inode/directory
+	apply_group APP_EDITOR text/plain
+	apply_group APP_IMAGE image/png image/jpeg image/gif image/webp
+	apply_group APP_PDF application/pdf
+	apply_group APP_VIDEO video/mp4 video/x-matroska video/webm
+	apply_group APP_AUDIO audio/mpeg audio/flac audio/ogg audio/x-wav
+	apply_group APP_ARCHIVE application/zip application/x-tar application/x-compressed-tar application/x-7z-compressed
+fi
+
+rm -f "$TMP/defaultapps-all" "$TMP/defaultapps-groups.xml" "$TMP"/defaultapps-APP_*
+exit 0

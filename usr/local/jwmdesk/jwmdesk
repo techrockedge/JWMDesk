@@ -445,16 +445,22 @@ export PUPPYSETUP_TITLE PUPPYSETUP_TIP
 
 #define default applications option
 DEFAULTAPPS_STATE="true"
+DEFAULTAPPS_TIP="$(gettext 'Puppy default applications')"
 if [ "`which defaults-chooser2 2>/dev/null`" ]; then
  DEFAULTS_EXE='<action>defaults-chooser2 &</action>'
 elif [ "`which puppyapps 2>/dev/null`" ]; then
  DEFAULTS_EXE='<action>puppyapps &</action>'
 elif [ "`which defaults-chooser 2>/dev/null`" ]; then
  DEFAULTS_EXE='<action>defaults-chooser &</action>'
+elif [ "$KLV" = "true" ] && [ -x "$APPDIR/defaultapps" ]; then
+ # Void/KLV: freedesktop chooser backed by xdg-mime
+ DEFAULTAPPS_TIP="$(gettext 'Default applications')"
+ DEFAULTS_EXE="<action>$APPDIR/defaultapps &</action>"
 else
  DEFAULTAPPS_STATE="false"
  DEFAULTS_EXE=""
 fi
+export DEFAULTAPPS_TIP
 
 #define menu manager option
 menu_checkbox=""
@@ -3297,7 +3303,7 @@ export JWMDESK='
     </button>
    </vbox>
    <vbox space-expand="true" space-fill="true">
-    <button sensitive="'$DEFAULTAPPS_STATE'" image-position="2" height-request="100" width-request="'$button_width_request'" tooltip-text=" '$(gettext 'Puppy default applications')' ">
+    <button sensitive="'$DEFAULTAPPS_STATE'" image-position="2" height-request="100" width-request="'$button_width_request'" tooltip-text=" '$DEFAULTAPPS_TIP' ">
     <label>'$(gettext 'Default Apps')'</label>
      <input file>'$ICONDIR'/default_apps.svg</input><height>56</height><width>56</width>
       '$DEFAULTS_EXE'
