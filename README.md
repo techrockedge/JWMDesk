@@ -59,7 +59,7 @@ kept.
 Dependencies on Void:
 
 ```sh
-xbps-install -S jwm rox jgmenu gtkdialog librsvg-utils ImageMagick jq wmctrl
+xbps-install -S jwm rox-filer2 jgmenu gtkdialog librsvg-utils ImageMagick jq wmctrl
 ```
 
 ## Uninstall / undo the config split
