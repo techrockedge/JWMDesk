@@ -18,9 +18,22 @@ PX="$DESTROOT/usr/share/pixmaps/puppy"
 APPDIR="$DESTROOT/usr/local/jwmdesk"
 mkdir -p "$GD" "$PX" "$DESTROOT/usr/local/lib/X11/pixmaps" || exit 1
 
+# partview on KLV ships the same two helpers with a #!/bin/ash shebang.
+# Overwriting a file owned by another package makes xbps-pkgdb report it as
+# modified, so keep a working copy and only replace a broken one.
+interp_ok() {
+    [ -f "$1" ] || return 1
+    i=$(sed -n '1s/^#![[:space:]]*//p' "$1" | awk '{print $1}')
+    [ -n "$i" ] && [ -x "$i" ]
+}
+
 for f in xml_button-icon xml_scalegrip; do
-    if [ -f "$REPO/klv/gtkdialog/$f" ]; then
-        cp -f "$REPO/klv/gtkdialog/$f" "$GD/$f"
+    src="$REPO/klv/gtkdialog/$f"
+    [ -f "$src" ] || continue
+    if interp_ok "$GD/$f"; then
+        echo "keep   $GD/$f (exists)"
+    else
+        cp -f "$src" "$GD/$f"
         chmod 755 "$GD/$f"
         echo "create $GD/$f"
     fi

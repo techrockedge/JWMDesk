@@ -1,0 +1,91 @@
+#!/bin/sh
+# JWMDesk xbps install hook.
+#
+#   $1 action   pre | post
+#   $2 package  jwmdesk
+#   $3 version
+#   $4 update   yes | no
+#
+# xbps runs this with cwd=/ and HOME=/root.  Everything below is idempotent:
+# reinstalling or updating keeps the existing user settings, and a failure in
+# any optional step never aborts the transaction.
+
+ACTION=${1:-post}
+PKGNAME=${2:-jwmdesk}
+VERSION=${3:-}
+
+PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH
+
+APPDIR=/usr/local/jwmdesk
+KLVDIR=$APPDIR/klv
+
+say() { printf 'jwmdesk: %s\n' "$*"; }
+
+# root plus any normal users that have a home directory
+homes() {
+    echo /root
+    for d in /home/*; do
+        [ -d "$d" ] && echo "$d"
+    done
+}
+
+case "$ACTION" in
+post)
+    # gtkdialog helpers, Puppy-style pixmap links, empty ~/.gtkrc-2.0
+    if [ -f "$KLVDIR/helpers.sh" ]; then
+        HOME=/root DESTROOT= sh "$KLVDIR/helpers.sh" >/dev/null 2>&1 ||
+            say "warning: helper setup failed (see /usr/local/jwmdesk/klv/helpers.sh)"
+    fi
+
+    # /etc/DISTRO_SPECS and the default* launcher wrappers
+    if [ -f "$KLVDIR/shims.sh" ]; then
+        DESTROOT= sh "$KLVDIR/shims.sh" >/dev/null 2>&1 ||
+            say "warning: launcher setup failed (see /usr/local/jwmdesk/klv/shims.sh)"
+    fi
+
+    # JWMDesk writes GTK3 CSS; do not pick the separate GTK2 gtkdialog build
+    GD=$(command -v gtkdialog 2>/dev/null || command -v gtkdialog4 2>/dev/null)
+    if [ -n "$GD" ] && ldd "$GD" 2>/dev/null | grep -q 'libgtk-3'; then
+        if [ ! -s "$APPDIR/.jcc/gtk2-dialog" ]; then
+            mkdir -p "$APPDIR/.jcc" 2>/dev/null
+            echo false > "$APPDIR/.jcc/gtk2-dialog" 2>/dev/null
+        fi
+    fi
+
+    # desksetup profile, and the JWM include layout JWMDesk expects
+    for h in $(homes); do
+        [ -d "$h" ] || continue
+
+        if [ -f /usr/share/jwmdesk/desk.conf ]; then
+            mkdir -p "$h/.desksetup" 2>/dev/null
+            [ -e "$h/.desksetup/desk.conf" ] ||
+                cp -f /usr/share/jwmdesk/desk.conf "$h/.desksetup/desk.conf" 2>/dev/null
+        fi
+
+        [ -f "$h/.jwmrc" ] || continue
+        grep -q 'jwmdesk-migrated' "$h/.jwmrc" 2>/dev/null && continue
+        grep -q 'jwmrc-tray' "$h/.jwmrc" 2>/dev/null && continue
+
+        if HOME="$h" DESTROOT= sh "$KLVDIR/migrate.sh" >/dev/null 2>&1; then
+            say "split $h/.jwmrc into the JWMDesk include layout"
+            [ -f "$h/.jwmrc-tray" ] &&
+                HOME="$h" sh "$KLVDIR/fixicons.sh" "$h/.jwmrc-tray" >/dev/null 2>&1
+        else
+            say "warning: could not split $h/.jwmrc (original kept)"
+        fi
+    done
+
+    say "installed $PKGNAME ${VERSION}"
+    command -v gtkdialog >/dev/null 2>&1 ||
+        say "gtkdialog is not installed - JWMDesk needs it to show its windows"
+    command -v rox >/dev/null 2>&1 ||
+        say "ROX-Filer is not installed - the pinboard features will be unavailable"
+    command -v jgmenu_run >/dev/null 2>&1 ||
+        say "jgmenu is not installed - the Menu button will not work"
+    say "next: jwm -restart, then run jwmdesk"
+    exit 0
+    ;;
+esac
+
+exit 0

@@ -1,0 +1,63 @@
+#!/bin/sh
+# JWMDesk xbps remove hook.
+#
+#   $1 action   pre | post
+#   $2 package  jwmdesk
+#   $3 version
+#   $4 update   yes | no
+#
+# Only files JWMDesk generates at run time are cleaned up.  User data is left
+# alone: the JWM configuration, ~/.jwmrc.pre-jwmdesk, ~/.desksetup and the
+# /usr/local/bin/default* launchers keep working after the package is gone.
+
+ACTION=${1:-post}
+
+PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH
+
+say() { printf 'jwmdesk: %s\n' "$*"; }
+
+case "$ACTION" in
+pre)
+    # settings written into the application tree while it runs
+    rm -f /usr/local/jwmdesk/.jcc/gtk2-dialog \
+          /usr/local/jwmdesk/.jcc/wallpaper \
+          /usr/local/jwmdesk/.jcc/bg-color \
+          /usr/local/jwmdesk/.jcc/bg-color-bak \
+          /usr/local/jwmdesk/.jcc/recent 2>/dev/null
+    ;;
+
+post)
+    # Puppy-style icon links created by klv/helpers.sh
+    for f in /usr/share/pixmaps/puppy/clock_countdown.svg \
+             /usr/share/pixmaps/puppy/country_timezone.svg \
+             /usr/share/pixmaps/puppy/internet.svg; do
+        [ -L "$f" ] && rm -f "$f"
+    done
+    rmdir /usr/share/pixmaps/puppy 2>/dev/null
+    rmdir /usr/local/lib/X11/pixmaps /usr/local/lib/X11 2>/dev/null
+
+    # tray artwork and desktop entries written by JWMDesk at run time
+    for f in /usr/share/pixmaps/tray_spacer.svg \
+             /usr/share/pixmaps/tray_placement.svg \
+             /usr/share/icons/hicolor/48x48/apps/jwmdesk64.png; do
+        [ -L "$f" ] && rm -f "$f"
+    done
+    for f in /usr/share/applications/showdesk.desktop \
+             /usr/share/applications/trayspacer.desktop; do
+        [ -f "$f" ] && grep -q '/usr/local/jwmdesk' "$f" 2>/dev/null && rm -f "$f"
+    done
+    for f in /usr/share/pixmaps/tray_hspacer.svg \
+             /usr/share/pixmaps/tray_vspacer.svg; do
+        [ -f "$f" ] || continue
+        grep -q 'd="M 0,0 10,0 10,20 0,20 z"\|d="M 0,0 20,0 20,10 0,10 z"' \
+             "$f" 2>/dev/null && rm -f "$f"
+    done
+
+    say "kept the JWM configuration, ~/.jwmrc.pre-jwmdesk and ~/.desksetup"
+    say "kept the /usr/local/bin/default* launchers (remove them by hand if unwanted)"
+    ;;
+
+esac
+
+exit 0
