@@ -84,6 +84,13 @@ for item in "$SRC"/usr/local/jwmdesk/* "$SRC"/usr/local/jwmdesk/.jcc; do
 done
 echo "copied : /usr/local/jwmdesk"
 
+# KLV helper scripts live beside the app so they can be re-run later
+# (helpers.sh, shims.sh, migrate.sh, fixicons.sh and the set_bg shim).
+mkdir -p "$DESTROOT/usr/local/jwmdesk/klv"
+cp -a "$SRC/klv/." "$DESTROOT/usr/local/jwmdesk/klv/" 2>/dev/null
+chmod 755 "$DESTROOT"/usr/local/jwmdesk/klv/*.sh "$DESTROOT"/usr/local/jwmdesk/klv/set_bg 2>/dev/null
+echo "copied : /usr/local/jwmdesk/klv"
+
 copy_tree usr/local/dcontrol
 copy_tree usr/local/desksetup
 copy_tree usr/local/bin keep

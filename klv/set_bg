@@ -1,0 +1,150 @@
+#!/bin/sh
+# set_bg - connect the JWMDesk wallpaper controls to ROX-Filer2.
+#
+#   Usage: set_bg IMAGE [MODE]
+#
+# JWMDesk's wallpaper tools (qwallpaper, the Wallpaper buttons in jcc and the
+# Tray tab) call "set_bg <image>" by name.  On KLV-Boxer-xlibre the visible
+# desktop belongs to ROX-Filer2, which keeps its background in
+#
+#   ${XDG_CONFIG_HOME:-$HOME/.config}/rox.sourceforge.net/ROX-Filer/desktop.conf
+#
+# ROX-Filer2 2.12 and later removed the old SetBackdrop SOAP endpoint, so the
+# RPC call used by the Puppy helper does nothing.  Writing Wallpaper= and
+# WallpaperMode= into desktop.conf is what changes the background: the running
+# desktop watches that file and repaints when either key really changes.
+#
+# JWMDesk stores Centre|Scale|Stretch|Tile in ~/.config/wallpaper/backgroundmode,
+# while ROX-Filer2 understands center|fit|stretch|fill|tile.  The names are
+# translated here.
+#
+# When ROX-Filer2 is not in use the call is passed straight to the original
+# helper (/usr/local/jwmdesk/set_bg) so Puppy and EasyOS keep working.
+
+APPDIR=${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")/.." 2>/dev/null && pwd)}
+APPDIR=${APPDIR:-/usr/local/jwmdesk}
+CONF=${XDG_CONFIG_HOME:-$HOME/.config}/rox.sourceforge.net/ROX-Filer/desktop.conf
+
+IMAGE=${1:-}
+WANT_MODE=${2:-}
+
+[ -n "$IMAGE" ] || { echo "Usage: set_bg IMAGE [MODE]" >&2; exit 1; }
+
+# No ROX-Filer2 desktop here: use the original JWMDesk behaviour.
+if [ ! -f "$CONF" ]; then
+    exec "$APPDIR/set_bg" "$@"
+fi
+
+# ROX wants an absolute path; resolve symlinks when readlink can do it.
+case "$IMAGE" in
+    /*) ;;
+    *)  IMAGE=$PWD/$IMAGE ;;
+esac
+[ -r "$IMAGE" ] || { echo "set_bg: cannot read '$IMAGE'" >&2; exit 1; }
+REAL=$(readlink -f "$IMAGE" 2>/dev/null)
+[ -n "$REAL" ] && IMAGE=$REAL
+
+# ------------------------------------------------------------------- mode
+# Explicit argument, then JWMDesk's saved mode, then the current ROX mode.
+mode=$WANT_MODE
+[ -n "$mode" ] || mode=$(cat "$HOME/.config/wallpaper/backgroundmode" 2>/dev/null)
+[ -n "$mode" ] || mode=$(sed -n 's/^WallpaperMode=//p' "$CONF" 2>/dev/null | head -n 1)
+[ -n "$mode" ] || mode=fill
+
+case "$mode" in
+    Centre|centre|Center|center) roxmode=center  ;;
+    Scale|scale|Fit|fit)         roxmode=fit     ;;
+    # JWMDesk's Stretch fills the screen, which is ROX-Filer2's Fill (the KLV
+    # default); ROX "stretch" would distort the image instead.
+    Stretch|stretch)             roxmode=fill    ;;
+    Tile|tile)                   roxmode=tile    ;;
+    Fill|fill)                   roxmode=fill    ;;
+    *)                           roxmode=fill    ;;
+esac
+
+# ------------------------------------------------------------------ write
+# Rewrite only the two keys inside [Desktop]; every other line, section and
+# comment is kept byte for byte.  Missing keys are inserted at the end of the
+# section, and a missing [Desktop] section is created.
+tmp="$CONF.set_bg.$$"
+trap 'rm -f "$tmp"' EXIT HUP INT TERM
+
+SB_WALL=$IMAGE SB_MODE=$roxmode awk '
+    BEGIN { wall = ENVIRON["SB_WALL"]; mode = ENVIRON["SB_MODE"] }
+
+    function emit_missing() {
+        if (!seen_w) print "Wallpaper=" wall
+        if (!seen_m) print "WallpaperMode=" mode
+    }
+
+    /^[[:space:]]*\[/ {
+        if (sect == "Desktop") { emit_missing(); seen_w = 0; seen_m = 0 }
+        name = $0
+        sub(/^[[:space:]]*\[/, "", name)
+        sub(/\][[:space:]]*$/, "", name)
+        sect = name
+        if (sect == "Desktop") have_desktop = 1
+        print
+        next
+    }
+
+    sect == "Desktop" && /^[[:space:]]*Wallpaper[[:space:]]*=/ {
+        print "Wallpaper=" wall
+        seen_w = 1
+        next
+    }
+
+    sect == "Desktop" && /^[[:space:]]*WallpaperMode[[:space:]]*=/ {
+        print "WallpaperMode=" mode
+        seen_m = 1
+        next
+    }
+
+    { print }
+
+    END {
+        if (sect == "Desktop") emit_missing()
+        if (!have_desktop) {
+            print "[Desktop]"
+            print "Wallpaper=" wall
+            print "WallpaperMode=" mode
+        }
+    }
+' "$CONF" > "$tmp" || {
+    echo "set_bg: could not update $CONF" >&2
+    exit 1
+}
+
+# Keep the original owner and permissions; replace in one step.
+chmod --reference="$CONF" "$tmp" 2>/dev/null
+chown --reference="$CONF" "$tmp" 2>/dev/null
+mv -f "$tmp" "$CONF" || {
+    echo "set_bg: could not replace $CONF" >&2
+    exit 1
+}
+
+# Ask a running ROX-Filer2 desktop to repaint.  Newer builds watch desktop.conf
+# and repaint on their own; this also covers older builds and the mv below.
+# With no desktop running the command just reports that and exits, which is
+# fine: the new wallpaper is picked up at the next login.
+if [ -n "${DISPLAY:-}" ]; then
+    if command -v rox >/dev/null 2>&1; then
+        rox --desktop-refresh >/dev/null 2>&1 || true
+    elif command -v roxfiler >/dev/null 2>&1; then
+        roxfiler --desktop-refresh >/dev/null 2>&1 || true
+    fi
+fi
+
+# Hidden JWM layer behind the ROX desktop (same as the original helper).
+if [ -d "$HOME/.jwm" ]; then
+    cat > "$HOME/.jwm/jwmrc-wallpaper" <<EOF
+<?xml version="1.0"?>
+<JWM>
+<Desktops>
+	<Background type="solid">${bg_color:-#111111}</Background>
+</Desktops>
+</JWM>
+EOF
+fi
+
+exit 0

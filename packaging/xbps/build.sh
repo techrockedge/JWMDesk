@@ -83,7 +83,8 @@ install -m 755 "$HERE/REMOVE"  "$STAGE/REMOVE"
 
 # 5. permissions ------------------------------------------------------------
 chmod 755 "$STAGE"/usr/local/bin/* "$STAGE"/usr/bin/* "$STAGE"/usr/sbin/* 2>/dev/null || true
-chmod 755 "$STAGE"/usr/local/jwmdesk/klv/*.sh "$STAGE"/usr/local/jwmdesk/klv/gtkdialog/* 2>/dev/null || true
+chmod 755 "$STAGE"/usr/local/jwmdesk/klv/*.sh "$STAGE"/usr/local/jwmdesk/klv/set_bg \
+          "$STAGE"/usr/local/jwmdesk/klv/gtkdialog/* 2>/dev/null || true
 
 # 6. build -----------------------------------------------------------------
 (cd "$OUTDIR" && xbps-create \

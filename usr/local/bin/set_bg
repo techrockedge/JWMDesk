@@ -1,2 +1,9 @@
 #!/bin/sh
+# set_bg - JWMDesk wallpaper helper on PATH.
+#
+# The KLV shim writes ROX-Filer2's desktop.conf; without a ROX desktop it
+# falls back to the original JWMDesk helper.
+if [ -x /usr/local/jwmdesk/klv/set_bg ]; then
+    exec /usr/local/jwmdesk/klv/set_bg "$@"
+fi
 exec /usr/local/jwmdesk/set_bg "$@"

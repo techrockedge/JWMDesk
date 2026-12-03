@@ -23,9 +23,11 @@ paths working when they exist and adds native fallbacks when they do not:
 * **Safe `fixmenus`** — the bundled script only regenerates `~/.jwmrc` from the
   template. It no longer deletes `/etc/profile.d/*.csh` or rewrites the
   template.
-* **ROX-Filer2** — background changes are written to
-  `~/.config/rox.sourceforge.net/ROX-Filer/desktop.conf` (as well as sent over
-  ROX RPC), so the wallpaper survives a restart.
+* **ROX-Filer2 wallpaper** — `klv/set_bg` writes `Wallpaper=` and
+  `WallpaperMode=` in `~/.config/rox.sourceforge.net/ROX-Filer/desktop.conf`.
+  ROX-Filer2 2.12+ watches that file, so the background changes without a
+  restart; its old `SetBackdrop` RPC endpoint no longer exists. JWMDesk's
+  Centre/Scale/Stretch/Tile modes are translated to ROX's center/fit/fill/tile.
 * **Icons** — tray icons that point at Puppy-only pixmap paths, or that use a
   bare freedesktop name, are resolved to real files before JWM restarts.
 * **Time tools** — `timezone-set`, `set-time-for-puppy` and
@@ -77,7 +79,7 @@ sh packaging/xbps/build.sh
 The result is a ready-to-use local repository in `packaging/xbps/out`:
 
 ```
-out/jwmdesk-3.6_1.x86_64.xbps
+out/jwmdesk-3.6_2.x86_64.xbps
 out/x86_64-repodata
 ```
 
@@ -114,6 +116,23 @@ Rebuild with a higher revision after changing anything:
 REV=2 sh packaging/xbps/build.sh
 ```
 
+## Wallpaper
+
+JWMDesk's wallpaper buttons call `set_bg`, which resolves to
+`/usr/local/jwmdesk/klv/set_bg` on KLV:
+
+```sh
+set_bg /usr/share/backgrounds/foo.png        # mode from ~/.config/wallpaper/backgroundmode
+set_bg /usr/share/backgrounds/foo.png Tile   # one-off mode override
+```
+
+It rewrites `Wallpaper=` and `WallpaperMode=` inside `[Desktop]` in
+`~/.config/rox.sourceforge.net/ROX-Filer/desktop.conf` and leaves every other
+line alone. ROX-Filer2 notices the change and repaints by itself; the shim also
+asks a running desktop to refresh, and with no desktop running the new image
+appears at the next login. Without a ROX-Filer2 `desktop.conf` the shim hands
+over to `/usr/local/jwmdesk/set_bg`, so Puppy and EasyOS are unaffected.
+
 ## Uninstall / undo the config split
 
 ```sh
@@ -135,7 +154,8 @@ usr/local/jwmdesk/       main application, themes, menus, helpers
 usr/local/dcontrol/      screen control panel (also shipped by the dcontrol package)
 usr/local/desksetup/     ROX pinboard icon layout
 usr/local/bin/           launchers and KLV time helpers
-klv/                     migration, shims, gtkdialog helpers, icon fixer
+klv/                     migration, shims, gtkdialog helpers, icon fixer,
+                         set_bg wallpaper shim
 install.sh               installer for KLV-Boxer-xlibre
 packaging/xbps/          .xbps package build script and install hooks
 ```

@@ -85,12 +85,19 @@ mkwrap defaultcalendar      osmo gnome-calendar korganizer
 mkwrap defaultprocessmanager lxtask pprocess xfce4-taskmanager gnome-system-monitor
 mkwrap defaulthtmlviewer    firefox firefox-esr chromium xdg-open
 
-# set_bg wrapper (qwallpaper calls it by name)
+# set_bg wrapper (qwallpaper and the Wallpaper buttons call it by name).
+# Point it at the KLV shim that writes ROX-Filer2's desktop.conf; the original
+# helper delegates to that shim as well, so an older wrapper keeps working.
+target="$APPDIR/klv/set_bg"
+[ -f "$target" ] || target="$APPDIR/set_bg"
 if [ -e "$BINDIR/set_bg" ]; then
     echo "keep   set_bg (exists)"
-elif [ -f "$APPDIR/set_bg" ]; then
-    printf '#!/bin/sh\nexec %s "$@"\n' "$APPDIR/set_bg" > "$BINDIR/set_bg" && chmod 755 "$BINDIR/set_bg"
-    echo "create set_bg -> $APPDIR/set_bg"
+elif [ -f "$target" ]; then
+    # strip a staging root so the wrapper points at the real location
+    run_target=$target
+    [ -n "$DESTROOT" ] && run_target=${target#"$DESTROOT"}
+    printf '#!/bin/sh\nexec %s "$@"\n' "$run_target" > "$BINDIR/set_bg" && chmod 755 "$BINDIR/set_bg"
+    echo "create set_bg -> $run_target"
 fi
 
 # ------------------------------------------------------ report missing helpers

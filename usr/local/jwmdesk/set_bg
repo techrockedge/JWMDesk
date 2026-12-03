@@ -49,56 +49,13 @@ EOF
 
 else # ROX pinboard enabled
 
-    # Hidden lower-layer background (JWM)
-    mkdir -p "$HOME/.jwm"
-    bg_color=${bg_color:-#111111}
-    cat << EOF > $HOME/.jwm/jwmrc-wallpaper
-<?xml version="1.0"?>
-<JWM>
-<Desktops>
-	<Background type="solid">$bg_color</Background>
-</Desktops>
-</JWM>
-EOF
-
-    # Visible upper-layer background (ROX)
-    MODE=Stretch
-    [ -x /usr/local/bin/roxfiler ] && ROX=roxfiler || ROX=rox
-
-    # ROX-Filer2 on KLV persists the wallpaper in desktop.conf.  Keep it in
-    # sync so the setting survives a restart even if the RPC call is ignored.
-    if [ -f "$ROX_DESKTOP_CONF" ] && [ -n "$IMAGE" ]; then
-        case "$(cat $HOME/.config/wallpaper/backgroundmode 2>/dev/null)" in
-            Centre)  ROXMODE=centre  MODE=Centre  ;;
-            Scale)   ROXMODE=scale   MODE=Scale   ;;
-            Stretch) ROXMODE=fill    MODE=Stretch ;;
-            Tile)    ROXMODE=tile    MODE=Tile    ;;
-            *)       ROXMODE=fill    MODE=Stretch ;;
-        esac
-        if grep -q '^Wallpaper=' "$ROX_DESKTOP_CONF"; then
-            sed -i "s|^Wallpaper=.*|Wallpaper=$IMAGE|" "$ROX_DESKTOP_CONF"
-        else
-            sed -i "/^\[Desktop\]/a Wallpaper=$IMAGE" "$ROX_DESKTOP_CONF"
-        fi
-        if grep -q '^WallpaperMode=' "$ROX_DESKTOP_CONF"; then
-            sed -i "s|^WallpaperMode=.*|WallpaperMode=$ROXMODE|" "$ROX_DESKTOP_CONF"
-        else
-            sed -i "/^Wallpaper=/a WallpaperMode=$ROXMODE" "$ROX_DESKTOP_CONF"
-        fi
+    # KLV-Boxer-xlibre: ROX-Filer2 keeps the wallpaper in desktop.conf and the
+    # old SetBackdrop RPC no longer exists, so the KLV shim does the work.
+    if [ -x "${APPDIR:-/usr/local/jwmdesk}/klv/set_bg" ]; then
+        sh "${APPDIR:-/usr/local/jwmdesk}/klv/set_bg" "$IMAGE"
+    else
+        echo "set_bg: ${APPDIR:-/usr/local/jwmdesk}/klv/set_bg is missing" >&2
     fi
-
-    $ROX --RPC << EOF
-<?xml version="1.0"?>
-<env:Envelope xmlns:env="http://www.w3.org/2001/12/soap-envelope">
- <env:Body xmlns="http://rox.sourceforge.net/SOAP/ROX-Filer">
-  <SetBackdrop>
-   <Filename>$IMAGE</Filename>
-   <Style>$MODE</Style>
-  </SetBackdrop>
- </env:Body>
-</env:Envelope>
-
-EOF
 
 fi
 
