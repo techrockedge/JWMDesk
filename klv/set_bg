@@ -54,9 +54,9 @@ mode=$WANT_MODE
 case "$mode" in
     Centre|centre|Center|center) roxmode=center  ;;
     Scale|scale|Fit|fit)         roxmode=fit     ;;
-    # JWMDesk's Stretch fills the screen, which is ROX-Filer2's Fill (the KLV
-    # default); ROX "stretch" would distort the image instead.
-    Stretch|stretch)             roxmode=fill    ;;
+    # JWMDesk's Stretch maps to ROX-Filer2's Stretch (scale to the screen and
+    # distort when the aspect ratio differs); Fill is cover/crop instead.
+    Stretch|stretch)             roxmode=stretch ;;
     Tile|tile)                   roxmode=tile    ;;
     Fill|fill)                   roxmode=fill    ;;
     *)                           roxmode=fill    ;;

@@ -27,7 +27,8 @@ paths working when they exist and adds native fallbacks when they do not:
   `WallpaperMode=` in `~/.config/rox.sourceforge.net/ROX-Filer/desktop.conf`.
   ROX-Filer2 2.12+ watches that file, so the background changes without a
   restart; its old `SetBackdrop` RPC endpoint no longer exists. JWMDesk's
-  Centre/Scale/Stretch/Tile modes are translated to ROX's center/fit/fill/tile.
+  Centre/Scale/Stretch/Tile modes are translated to ROX's
+  center/fit/stretch/tile.
 * **Icons** — tray icons that point at Puppy-only pixmap paths, or that use a
   bare freedesktop name, are resolved to real files before JWM restarts.
 * **Time tools** — `timezone-set`, `set-time-for-puppy` and
@@ -79,7 +80,7 @@ sh packaging/xbps/build.sh
 The result is a ready-to-use local repository in `packaging/xbps/out`:
 
 ```
-out/jwmdesk-3.6_2.x86_64.xbps
+out/jwmdesk-3.6_3.x86_64.xbps
 out/x86_64-repodata
 ```
 
